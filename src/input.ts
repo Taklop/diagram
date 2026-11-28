@@ -11,7 +11,8 @@ type Drag =
   | { kind: 'resize'; id: Id; handle: Handle; orig: Box }
   | { kind: 'endpoint'; id: Id; which: 'start' | 'end' }
   | { kind: 'arrow'; start: End; sp: Point; end: End | null; target: Id | null }
-  | { kind: 'create'; shape: ShapeKind; start: Point; sp: Point; id: Id | null };
+  | { kind: 'create'; shape: ShapeKind; start: Point; sp: Point; id: Id | null }
+  | { kind: 'text'; p: Point; free: boolean };
 
 const TOOL_KEYS: Record<string, Tool> = { v: 'select', r: 'rect', o: 'ellipse', p: 'person', c: 'cylinder', t: 'text', a: 'arrow' };
 const ALIGN_KEYS: Record<string, AlignMode> = { KeyA: 'left', KeyC: 'centerX', KeyD: 'right', KeyW: 'top', KeyM: 'middle', KeyS: 'bottom' };
@@ -125,7 +126,9 @@ export function attachInput(ed: Editor, el: HTMLElement): () => void {
       return;
     }
     if (ed.tool === 'text') {
-      ed.createAt('text', p, e.altKey);
+      // Open the text box on pointer-up: on pointer-down, the browser's own
+      // focus handling for this click would immediately take focus back from it.
+      drag = { kind: 'text', p, free: e.altKey };
       return;
     }
     drag = { kind: 'create', shape: ed.tool, start: snapPt(p, e.altKey), sp, id: null };
@@ -291,6 +294,9 @@ export function attachInput(ed: Editor, el: HTMLElement): () => void {
           ed.setSelection([d.id]);
         } else ed.createAt(d.shape, p, e.altKey);
         break;
+      case 'text':
+        ed.createAt('text', d.p, d.free);
+        break;
     }
     ed.notify();
   }
@@ -319,7 +325,9 @@ export function attachInput(ed: Editor, el: HTMLElement): () => void {
   // ---- keyboard -----------------------------------------------------------
 
   function onKeyDown(e: KeyboardEvent) {
-    if (editable(e.target) || ed.editing) return;
+    if (editable(e.target)) return;
+    // Editing, but the text box has lost focus: finish the edit instead of swallowing keys.
+    if (ed.editing) ed.stopEditing();
     const mod = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
 

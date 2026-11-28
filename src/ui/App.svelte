@@ -57,7 +57,7 @@
 
   {#if ui.empty}
     <div class="hint">
-      Press <b>R</b> for a rectangle, <b>A</b> for an arrow, or double-click to type.
+      <p>Press <b>R</b> for a rectangle, <b>A</b> for an arrow, or double-click to type.</p>
       <span>Space-drag or scroll to pan · Ctrl/⌘ + scroll to zoom · hold Alt to place freely</span>
     </div>
   {/if}
@@ -115,6 +115,9 @@
     align-items: center;
     gap: 8px;
     text-align: center;
+  }
+  .hint p {
+    margin: 0;
   }
   .hint span {
     font-size: 12px;
