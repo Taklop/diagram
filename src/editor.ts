@@ -1,0 +1,687 @@
+import {
+  ARROW_STYLE,
+  DEFAULT_SIZE,
+  DEFAULT_STYLE,
+  TEXT_STYLE,
+  Store,
+  isShape,
+  type ArrowNode,
+  type End,
+  type Id,
+  type Node,
+  type Point,
+  type ShapeKind,
+  type ShapeNode,
+  type Style,
+} from './model';
+import { Spatial } from './spatial';
+import {
+  type Box,
+  type Handle,
+  FONT,
+  HANDLES,
+  LINE_H,
+  arrowPoints,
+  handlePoint,
+  hitPolyline,
+  hitShape,
+  labelTop,
+  labelWidth,
+  nodeBox,
+  polylineMid,
+  unionBox,
+} from './geometry';
+import * as ops from './ops';
+import { type AlignMode, type Guide, alignDeltas, distributeDeltas, gridSnap } from './snap';
+import { download, loadLocal, parseDoc, saveLocal, serialize, toSVG } from './io';
+import { benchNodes } from './bench';
+import type { Renderer } from './render';
+
+export type Tool = 'select' | ShapeKind | 'arrow';
+
+export interface Camera {
+  /** world coordinate at the top-left of the screen */
+  x: number;
+  y: number;
+  /** zoom */
+  z: number;
+}
+
+export interface EditRect {
+  id: Id;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  fontSize: number;
+  fontWeight: number;
+  lineHeight: number;
+  align: 'left' | 'center';
+  text: string;
+}
+
+/** What the Svelte UI sees. Rebuilt at most once per frame. */
+export interface UIState {
+  tool: Tool;
+  snap: boolean;
+  zoom: number;
+  vw: number;
+  selCount: number;
+  selBox: Box | null;
+  hasGroup: boolean;
+  hasArrow: boolean;
+  scopeDepth: number;
+  editing: EditRect | null;
+  toast: string | null;
+  interacting: boolean;
+  empty: boolean;
+  saved: boolean;
+  frameMs: number | null;
+}
+
+export type HandleHit = { kind: 'resize'; handle: Handle } | { kind: 'endpoint'; which: 'start' | 'end' };
+
+export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+export const MOD = isMac ? '⌘' : 'Ctrl+';
+
+export class Editor {
+  readonly store = new Store();
+  readonly spatial = new Spatial(this.store);
+  r: Renderer | null = null;
+
+  cam: Camera = { x: -80, y: -80, z: 1 };
+  vw = 0;
+  vh = 0;
+  readonly grid = 20;
+
+  tool: Tool = 'select';
+  snap = true;
+  selection = new Set<Id>();
+  /** The group we're editing inside, or null for the canvas. */
+  scope: Id | null = null;
+  hover: Id | null = null;
+  marquee: Box | null = null;
+  guides: Guide[] = [];
+  preview: { pts: Point[]; target: Id | null } | null = null;
+  editing: Id | null = null;
+  interacting = false;
+  toast: string | null = null;
+
+  bench = false;
+  saved = true;
+  private frameMs = 0;
+  private uiDirty = true;
+  private uiListeners = new Set<(s: UIState) => void>();
+  private toastTimer = 0;
+  private saveTimer = 0;
+  private pasteCount = 0;
+  private lastPaste = '';
+
+  constructor() {
+    this.store.subscribe(() => {
+      for (const id of this.selection) if (!this.store.get(id)) this.selection.delete(id);
+      if (this.scope && !this.store.get(this.scope)) this.scope = null;
+      if (this.editing && !this.store.get(this.editing)) this.editing = null;
+      this.request(true);
+      this.queueSave();
+    });
+  }
+
+  attach(r: Renderer): void {
+    this.r = r;
+  }
+
+  boot(): void {
+    const n = Number(new URLSearchParams(location.search).get('bench'));
+    if (n > 0) {
+      this.bench = true;
+      // handle for scripted performance checks in the console
+      (window as unknown as { diagram: Editor }).diagram = this;
+      this.store.load(benchNodes(Math.min(n, 200000)));
+      this.zoomToFit();
+      return;
+    }
+    const saved = loadLocal();
+    if (saved) this.store.load(saved);
+  }
+
+  // ---- render / UI plumbing ----------------------------------------------
+
+  request(scene: boolean): void {
+    this.uiDirty = true;
+    this.r?.request(scene);
+  }
+
+  requestOverlay(): void {
+    this.r?.request(false);
+  }
+
+  notify(): void {
+    this.request(false);
+  }
+
+  afterFrame(ms: number): void {
+    this.frameMs = ms;
+    if (this.bench) this.uiDirty = true;
+    if (!this.uiDirty) return;
+    this.uiDirty = false;
+    const s = this.snapshot();
+    for (const l of this.uiListeners) l(s);
+  }
+
+  /** Push UI state now instead of on the next frame (so the text box can take focus before the next key). */
+  flushUI(): void {
+    this.uiDirty = false;
+    const s = this.snapshot();
+    for (const l of this.uiListeners) l(s);
+  }
+
+  onUI(fn: (s: UIState) => void): () => void {
+    this.uiListeners.add(fn);
+    fn(this.snapshot());
+    return () => this.uiListeners.delete(fn);
+  }
+
+  snapshot(): UIState {
+    const sb = this.selection.size ? this.selectionBox() : null;
+    let hasGroup = false, hasArrow = false;
+    for (const id of this.selection) {
+      const t = this.store.get(id)?.type;
+      if (t === 'group') hasGroup = true;
+      if (t === 'arrow') hasArrow = true;
+    }
+    let depth = 0;
+    for (let s = this.store.get(this.scope); s; s = this.store.get(s.parentId)) depth++;
+    return {
+      tool: this.tool,
+      snap: this.snap,
+      zoom: this.cam.z,
+      vw: this.vw,
+      selCount: this.selection.size,
+      selBox: sb ? this.screenBox(sb) : null,
+      hasGroup,
+      hasArrow,
+      scopeDepth: depth,
+      editing: this.editing ? this.editRect() : null,
+      toast: this.toast,
+      interacting: this.interacting,
+      empty: this.store.size === 0,
+      saved: this.saved,
+      frameMs: this.bench ? this.frameMs : null,
+    };
+  }
+
+  showToast(msg: string): void {
+    this.toast = msg;
+    clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => {
+      this.toast = null;
+      this.notify();
+    }, 1800);
+    this.notify();
+  }
+
+  private queueSave(): void {
+    if (this.bench) return;
+    this.saved = false;
+    clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => {
+      this.saved = saveLocal(serialize(this.store));
+      if (!this.saved) this.showToast('Could not save in the browser (storage full?)');
+      this.notify();
+    }, 400);
+  }
+
+  // ---- camera -------------------------------------------------------------
+
+  toWorld(sx: number, sy: number): Point {
+    return { x: sx / this.cam.z + this.cam.x, y: sy / this.cam.z + this.cam.y };
+  }
+
+  toScreen(p: Point): Point {
+    return { x: (p.x - this.cam.x) * this.cam.z, y: (p.y - this.cam.y) * this.cam.z };
+  }
+
+  screenBox(b: Box): Box {
+    const a = this.toScreen({ x: b.minX, y: b.minY }), c = this.toScreen({ x: b.maxX, y: b.maxY });
+    return { minX: a.x, minY: a.y, maxX: c.x, maxY: c.y };
+  }
+
+  viewBox(): Box {
+    const { x, y, z } = this.cam;
+    return { minX: x, minY: y, maxX: x + this.vw / z, maxY: y + this.vh / z };
+  }
+
+  pan(dx: number, dy: number): void {
+    this.cam.x += dx / this.cam.z;
+    this.cam.y += dy / this.cam.z;
+    this.request(true);
+  }
+
+  zoomAt(sx: number, sy: number, factor: number): void {
+    const before = this.toWorld(sx, sy);
+    this.cam.z = Math.min(4, Math.max(0.02, this.cam.z * factor));
+    this.cam.x = before.x - sx / this.cam.z;
+    this.cam.y = before.y - sy / this.cam.z;
+    this.request(true);
+  }
+
+  zoomBy(factor: number): void {
+    this.zoomAt(this.vw / 2, this.vh / 2, factor);
+  }
+
+  setZoom(z: number): void {
+    this.zoomBy(z / this.cam.z);
+  }
+
+  zoomToFit(onlySelection = false): void {
+    const b = onlySelection ? this.selectionBox() : this.spatial.bounds();
+    if (!b || !this.vw) return;
+    const pad = 80;
+    const z = Math.min(1.5, (this.vw - pad * 2) / Math.max(b.maxX - b.minX, 1), (this.vh - pad * 2) / Math.max(b.maxY - b.minY, 1));
+    this.cam.z = Math.max(0.02, z);
+    this.cam.x = (b.minX + b.maxX) / 2 - this.vw / 2 / this.cam.z;
+    this.cam.y = (b.minY + b.maxY) / 2 - this.vh / 2 / this.cam.z;
+    this.request(true);
+  }
+
+  // ---- selection & picking ------------------------------------------------
+
+  setSelection(ids: Iterable<Id>): void {
+    this.selection = new Set(ids);
+    this.notify();
+  }
+
+  selectionBox(): Box | null {
+    let b: Box | null = null;
+    for (const id of this.selection) b = unionBox(b, nodeBox(this.store, id));
+    return b;
+  }
+
+  snapValue(v: number, free = false): number {
+    return this.snap && !free ? gridSnap(v, this.grid) : v;
+  }
+
+  /** Frontmost shape or arrow under a world point. */
+  hitLeaf(p: Point, filter?: (n: Node) => boolean): Id | null {
+    const tol = 6 / this.cam.z;
+    const ids = this.spatial.search({ minX: p.x - tol, minY: p.y - tol, maxX: p.x + tol, maxY: p.y + tol });
+    if (!ids.length) return null;
+    const { index } = this.store.drawOrder();
+    ids.sort((a, b) => index.get(b)! - index.get(a)!);
+    for (const id of ids) {
+      const n = this.store.get(id);
+      if (!n || (filter && !filter(n))) continue;
+      if (n.type === 'arrow') {
+        if (hitPolyline(arrowPoints(this.store, n), p, tol)) return id;
+      } else if (isShape(n) && hitShape(n, p, tol)) return id;
+    }
+    return null;
+  }
+
+  /**
+   * What a click at `p` selects: the item at the current level (the group
+   * we're inside, or the canvas). `exit` means the click landed outside the
+   * current group.
+   */
+  pick(p: Point): { id: Id; leaf: Id; exit: boolean } | null {
+    const leaf = this.hitLeaf(p);
+    if (!leaf) return null;
+    if (this.scope && this.store.isDescendant(leaf, this.scope)) {
+      return { id: this.store.ancestorAt(leaf, this.scope)!, leaf, exit: false };
+    }
+    return { id: this.store.ancestorAt(leaf, null)!, leaf, exit: this.scope !== null };
+  }
+
+  handleAt(sp: Point): HandleHit | null {
+    if (this.selection.size !== 1 || this.editing) return null;
+    const n = this.store.get([...this.selection][0]);
+    const near = (p: Point) => Math.abs(p.x - sp.x) <= 6 && Math.abs(p.y - sp.y) <= 6;
+    if (isShape(n)) {
+      const b = this.screenBox(nodeBox(this.store, n.id)!);
+      for (const h of HANDLES) if (near(handlePoint(b, h))) return { kind: 'resize', handle: h };
+    } else if (n?.type === 'arrow') {
+      const pts = arrowPoints(this.store, n);
+      if (near(this.toScreen(pts[pts.length - 1]))) return { kind: 'endpoint', which: 'end' };
+      if (near(this.toScreen(pts[0]))) return { kind: 'endpoint', which: 'start' };
+    }
+    return null;
+  }
+
+  // ---- creating -----------------------------------------------------------
+
+  setTool(t: Tool): void {
+    this.tool = t;
+    this.preview = null;
+    this.hover = null;
+    this.notify();
+  }
+
+  toggleSnap(): void {
+    this.snap = !this.snap;
+    this.showToast(this.snap ? 'Snap to grid on' : 'Snap to grid off');
+  }
+
+  /** Add a shape at the current level. Call inside a transaction. */
+  addShape(kind: ShapeKind, b: Box, label = ''): Id {
+    const id = ops.newId();
+    const node: ShapeNode = {
+      id,
+      type: kind,
+      parentId: this.scope,
+      order: this.store.nextOrder(this.scope),
+      x: b.minX,
+      y: b.minY,
+      w: Math.max(b.maxX - b.minX, 10),
+      h: Math.max(b.maxY - b.minY, 10),
+      label,
+      style: { ...(kind === 'text' ? TEXT_STYLE : DEFAULT_STYLE) },
+    };
+    if (kind === 'text') Object.assign(node, this.textSize(label));
+    this.store.put(node);
+    return id;
+  }
+
+  /** Click-to-place: default size centred on the point (text starts at it). */
+  createAt(kind: ShapeKind, p: Point, free = false): void {
+    const [w, h] = DEFAULT_SIZE[kind];
+    const x = kind === 'text' ? this.snapValue(p.x, free) : this.snapValue(p.x - w / 2, free);
+    const y = kind === 'text' ? this.snapValue(p.y - h / 2, free) : this.snapValue(p.y - h / 2, free);
+    this.store.begin();
+    const id = this.addShape(kind, { minX: x, minY: y, maxX: x + w, maxY: y + h });
+    this.tool = 'select';
+    this.setSelection([id]);
+    if (kind === 'text') {
+      this.store.emit();
+      this.startEditing(id);
+    } else this.store.commit();
+  }
+
+  addArrow(start: End, end: End): void {
+    const id = ops.newId();
+    const a: ArrowNode = {
+      id,
+      type: 'arrow',
+      parentId: this.scope,
+      order: this.store.nextOrder(this.scope),
+      start,
+      end,
+      route: 'straight',
+      label: '',
+      style: { ...ARROW_STYLE },
+    };
+    this.store.transact(() => this.store.put(a));
+    this.tool = 'select';
+    this.setSelection([id]);
+  }
+
+  // ---- editing commands ---------------------------------------------------
+
+  deleteSelection(): void {
+    if (!this.selection.size) return;
+    const ids = [...this.selection];
+    this.store.transact(() => ops.deleteItems(this.store, ids));
+    this.setSelection([]);
+  }
+
+  groupSelection(): void {
+    if (this.selection.size < 2) return;
+    const gid = this.store.transact(() => ops.groupItems(this.store, this.selection));
+    if (gid) this.setSelection([gid]);
+  }
+
+  ungroupSelection(): void {
+    const kids = this.store.transact(() => ops.ungroup(this.store, this.selection));
+    if (kids.length) this.setSelection(kids);
+  }
+
+  reorder(dir: ops.ReorderDir): void {
+    if (!this.selection.size) return;
+    const moved = this.store.transact(() => ops.reorder(this.store, this.selection, dir));
+    if (!moved) {
+      const where = this.scope ? 'this group' : 'the canvas';
+      this.showToast(dir === 'forward' || dir === 'front' ? `Already at the front of ${where}` : `Already at the back of ${where}`);
+    }
+  }
+
+  align(mode: AlignMode): void {
+    const ids = [...this.selection];
+    if (ids.length < 2) return;
+    const boxes = ids.map((id) => nodeBox(this.store, id)!);
+    const d = alignDeltas(boxes, mode);
+    this.store.transact(() => ids.forEach((id, i) => ops.translate(this.store, [id], d[i].x, d[i].y)));
+  }
+
+  distribute(axis: 'x' | 'y'): void {
+    const ids = [...this.selection];
+    if (ids.length < 3) return;
+    const boxes = ids.map((id) => nodeBox(this.store, id)!);
+    const d = distributeDeltas(boxes, axis);
+    this.store.transact(() => ids.forEach((id, i) => ops.translate(this.store, [id], d[i].x, d[i].y)));
+  }
+
+  setStyle(s: Style): void {
+    this.store.transact(() => {
+      for (const id of ops.leafIds(this.store, this.selection)) {
+        const n = this.store.get(id);
+        if (n?.type === 'arrow') this.store.update(id, { style: { ...n.style, stroke: s.stroke } });
+        else if (n?.type === 'text') this.store.update(id, { style: { ...n.style, stroke: s.stroke } });
+        else if (isShape(n)) this.store.update(id, { style: { ...n.style, fill: s.fill, stroke: s.stroke } });
+      }
+    });
+  }
+
+  toggleDash(): void {
+    const leaves = [...ops.leafIds(this.store, this.selection)];
+    const on = !leaves.every((id) => {
+      const n = this.store.get(id);
+      return n && n.type !== 'group' && n.style.dash;
+    });
+    this.store.transact(() => {
+      for (const id of leaves) {
+        const n = this.store.get(id);
+        if (n && n.type !== 'group' && n.type !== 'text') this.store.update(id, { style: { ...n.style, dash: on || undefined } });
+      }
+    });
+  }
+
+  toggleRoute(): void {
+    const arrows = [...this.selection].map((id) => this.store.get(id)).filter((n): n is ArrowNode => n?.type === 'arrow');
+    const route = arrows.some((a) => a.route === 'straight') ? 'elbow' : 'straight';
+    this.store.transact(() => arrows.forEach((a) => this.store.update(a.id, { route })));
+  }
+
+  nudge(dx: number, dy: number): void {
+    if (!this.selection.size) return;
+    this.store.transact(() => ops.translate(this.store, this.selection, dx, dy));
+  }
+
+  selectAll(): void {
+    this.setSelection(this.store.childIds(this.scope));
+  }
+
+  undo(): void {
+    this.stopEditing();
+    this.store.undo();
+    this.notify();
+  }
+
+  redo(): void {
+    this.stopEditing();
+    this.store.redo();
+    this.notify();
+  }
+
+  // ---- clipboard ----------------------------------------------------------
+
+  copyText(): string | null {
+    if (!this.selection.size) return null;
+    return JSON.stringify({ app: 'diagram-clip', nodes: ops.collect(this.store, this.selection) });
+  }
+
+  pasteText(text: string): void {
+    let data: { app?: string; nodes?: Node[] } | null = null;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+    if (data?.app === 'diagram-clip' && Array.isArray(data.nodes)) {
+      this.pasteCount = text === this.lastPaste ? this.pasteCount + 1 : 1;
+      this.lastPaste = text;
+      const d = 20 * this.pasteCount;
+      const nodes = data.nodes;
+      const top = this.store.transact(() => ops.insertNodes(this.store, nodes, this.scope, d, d));
+      this.setSelection(top);
+      return;
+    }
+    if (!text.trim()) return;
+    // plain text becomes a text item in the middle of the view
+    const c = this.toWorld(this.vw / 2, this.vh / 2);
+    const id = this.store.transact(() =>
+      this.addShape('text', { minX: this.snapValue(c.x), minY: this.snapValue(c.y), maxX: 0, maxY: 0 }, text.trim()),
+    );
+    this.setSelection([id]);
+  }
+
+  duplicate(): void {
+    const t = this.copyText();
+    if (!t) return;
+    const nodes = (JSON.parse(t) as { nodes: Node[] }).nodes;
+    const top = this.store.transact(() => ops.insertNodes(this.store, nodes, this.scope, 20, 20));
+    this.setSelection(top);
+  }
+
+  // ---- groups, Enter / Esc / Tab -----------------------------------------
+
+  enterGroup(groupId: Id, leaf?: Id): void {
+    this.scope = groupId;
+    const kids = this.store.childIds(groupId);
+    const pick = leaf ? this.store.ancestorAt(leaf, groupId) : kids[kids.length - 1];
+    this.setSelection(pick ? [pick] : []);
+  }
+
+  enter(): void {
+    if (this.selection.size !== 1) return;
+    const n = this.store.get([...this.selection][0]);
+    if (n?.type === 'group') this.enterGroup(n.id);
+    else if (n) this.startEditing(n.id);
+  }
+
+  escape(): void {
+    if (this.tool !== 'select') return this.setTool('select');
+    if (this.scope) {
+      const g = this.store.get(this.scope)!;
+      this.scope = g.parentId;
+      this.setSelection([g.id]);
+      return;
+    }
+    this.setSelection([]);
+  }
+
+  /** Tab through items at the current level in reading order. */
+  cycle(dir: 1 | -1): void {
+    const items = this.store
+      .childIds(this.scope)
+      .filter((id) => this.store.get(id)?.type !== 'arrow')
+      .map((id) => ({ id, b: nodeBox(this.store, id) }))
+      .filter((it): it is { id: Id; b: Box } => !!it.b)
+      .sort((a, b) => Math.round(a.b.minY / 40) - Math.round(b.b.minY / 40) || a.b.minX - b.b.minX);
+    if (!items.length) return;
+    const cur = this.selection.size === 1 ? [...this.selection][0] : null;
+    const i = items.findIndex((it) => it.id === cur);
+    const next = i < 0 ? (dir > 0 ? 0 : items.length - 1) : (i + dir + items.length) % items.length;
+    this.setSelection([items[next].id]);
+  }
+
+  // ---- text editing -------------------------------------------------------
+
+  private textSize(label: string): { w: number; h: number } {
+    const lines = (label || ' ').split('\n');
+    const width = (l: string) => (this.r ? this.r.measure(l, FONT.text) : l.length * 8);
+    return { w: Math.max(20, Math.ceil(Math.max(...lines.map(width))) + 4), h: lines.length * LINE_H.text };
+  }
+
+  startEditing(id: Id): void {
+    const n = this.store.get(id);
+    if (!n || n.type === 'group') return;
+    this.editing = id;
+    this.store.begin();
+    this.request(true);
+    this.flushUI();
+  }
+
+  setEditingText(text: string): void {
+    const n = this.store.get(this.editing);
+    if (!n || n.type === 'group') return;
+    if (n.type === 'text') this.store.update(n.id, { label: text, ...this.textSize(text) });
+    else this.store.update(n.id, { label: text });
+    this.store.emit();
+  }
+
+  stopEditing(): void {
+    if (!this.editing) return;
+    const n = this.store.get(this.editing);
+    if (n?.type === 'text' && !n.label.trim()) {
+      this.store.remove(n.id);
+      this.selection.delete(n.id);
+    }
+    this.editing = null;
+    this.store.commit();
+    this.request(true);
+  }
+
+  private editRect(): EditRect | null {
+    const n = this.store.get(this.editing);
+    if (!n || n.type === 'group') return null;
+    const z = this.cam.z;
+    if (n.type === 'arrow') {
+      const m = this.toScreen(polylineMid(arrowPoints(this.store, n)));
+      const w = 160 * z, h = LINE_H.arrow * z;
+      return { id: n.id, left: m.x - w / 2, top: m.y - h / 2, width: w, height: h, fontSize: 12 * z, fontWeight: 500, lineHeight: h, align: 'center', text: n.label };
+    }
+    if (n.type === 'text') {
+      const p = this.toScreen({ x: n.x, y: n.y });
+      return { id: n.id, left: p.x, top: p.y, width: (n.w + 40) * z, height: n.h * z, fontSize: 16 * z, fontWeight: 400, lineHeight: LINE_H.text * z, align: 'left', text: n.label };
+    }
+    const maxW = labelWidth(n);
+    const lines = Math.max(1, this.r ? this.r.wrap(n.label || ' ', FONT.label, maxW).length : 1);
+    const top = n.y + labelTop(n, lines);
+    const p = this.toScreen({ x: n.x + n.w / 2 - maxW / 2, y: top });
+    return { id: n.id, left: p.x, top: p.y, width: maxW * z, height: lines * LINE_H.label * z, fontSize: 14 * z, fontWeight: 500, lineHeight: LINE_H.label * z, align: 'center', text: n.label };
+  }
+
+  // ---- files --------------------------------------------------------------
+
+  importText(text: string): void {
+    try {
+      const nodes = parseDoc(text);
+      this.stopEditing();
+      this.scope = null;
+      this.selection.clear();
+      this.bench = false;
+      this.store.load(nodes);
+      this.zoomToFit();
+      this.showToast(`Imported ${nodes.length} items`);
+    } catch (e) {
+      this.showToast(`Could not import: ${(e as Error).message}`);
+    }
+  }
+
+  exportJSON(): void {
+    download(serialize(this.store), 'diagram.json', 'application/json');
+  }
+
+  exportSVG(): void {
+    const r = this.r;
+    const svg = r && toSVG(this.store, (t, f, w) => r.wrap(t, f, w));
+    if (svg) download(svg, 'diagram.svg', 'image/svg+xml');
+    else this.showToast('Nothing to export');
+  }
+
+  async exportPNG(): Promise<void> {
+    const blob = await this.r?.toPNG(2);
+    if (blob) download(blob, 'diagram.png', 'image/png');
+    else this.showToast('Nothing to export');
+  }
+}
