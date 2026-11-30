@@ -76,6 +76,7 @@ export interface EditRect {
 export interface UIState {
   tool: Tool;
   snap: boolean;
+  grid: number;
   zoom: number;
   vw: number;
   vh: number;
@@ -113,7 +114,8 @@ export class Editor {
   cam: Camera = { x: -80, y: -80, z: 1 };
   vw = 0;
   vh = 0;
-  readonly grid = 20;
+  /** Grid step: 20, 10 or 5. */
+  grid = 20;
 
   tool: Tool = 'select';
   snap = true;
@@ -243,6 +245,7 @@ export class Editor {
     return {
       tool: this.tool,
       snap: this.snap,
+      grid: this.grid,
       zoom: this.cam.z,
       vw: this.vw,
       vh: this.vh,
@@ -410,9 +413,13 @@ export class Editor {
     this.notify();
   }
 
+  /** Cycle the grid: 20 → 10 → 5 → off → 20. */
   toggleSnap(): void {
-    this.snap = !this.snap;
-    this.showToast(this.snap ? 'Snap to grid on' : 'Snap to grid off');
+    if (!this.snap) [this.snap, this.grid] = [true, 20];
+    else if (this.grid > 5) this.grid = this.grid === 20 ? 10 : 5;
+    else this.snap = false;
+    this.showToast(this.snap ? `Snap to grid: ${this.grid}` : 'Snap to grid off');
+    this.request(true);
   }
 
   setTheme(t: Theme): void {

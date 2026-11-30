@@ -35,7 +35,7 @@
   <button
     class="snap"
     class:on={ui.snap}
-    title="Snap to grid (G)"
+    title="Snap to grid: 20, 10, 5 or off (G)"
     aria-pressed={ui.snap}
     onclick={() => editor.toggleSnap()}
   >
@@ -44,7 +44,7 @@
         {#each [5, 12, 19] as x (x)}<circle cx={x} cy={y} r="1.6" />{/each}
       {/each}
     </svg>
-    Snap {ui.snap ? '20' : 'off'}
+    Snap {ui.snap ? ui.grid : 'off'}
   </button>
 </div>
 
@@ -111,6 +111,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    min-width: 92px;
   }
   .snap.on {
     background: var(--accent-soft);
