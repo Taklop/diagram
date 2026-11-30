@@ -1,5 +1,5 @@
-import type { End, Node, ShapeKind, Store, Style } from './model';
-import { isShape } from './model';
+import type { End, Node, ShapeKind, Side, Store, Style, TextSize } from './model';
+import { TEXT_SIZES, isShape } from './model';
 import {
   type Box,
   type Font,
@@ -37,11 +37,21 @@ function style(v: unknown, d: Style): Style {
     fill: str(s.fill, d.fill),
     stroke: str(s.stroke, d.stroke),
     dash: s.dash === true || undefined,
-    size: num(s.size) && s.size > 0 ? s.size : undefined,
+    hollow: s.hollow === true || undefined,
+    size: textSize(s.size),
     bold: s.bold === true || undefined,
     mono: s.mono === true || undefined,
   };
 }
+
+/** A size level; files from before levels existed store pixels. */
+function textSize(v: unknown): TextSize | undefined {
+  if (TEXT_SIZES.includes(v as TextSize)) return v as TextSize;
+  if (!num(v) || v <= 0) return undefined;
+  return v <= 12 ? 's' : v <= 16 ? 'm' : v <= 20 ? 'l' : 'xl';
+}
+
+const SIDES = new Set<unknown>(['left', 'right', 'top', 'bottom']);
 
 function end(v: unknown): End | null {
   const e = v as Record<string, unknown> | null;
@@ -75,7 +85,8 @@ export function parseDoc(text: string): Node[] {
         type: 'arrow',
         start: s,
         end: e,
-        route: raw.route === 'elbow' ? 'elbow' : 'straight',
+        route: raw.route === 'elbow' || raw.route === 'loop' ? raw.route : 'straight',
+        side: SIDES.has(raw.side) ? (raw.side as Side) : undefined,
         label: str(raw.label, ''),
         style: style(raw.style, { fill: 'none', stroke: '#3f3f46' }),
       });
@@ -197,7 +208,8 @@ export function toSVG(store: Store, wrap: Wrap, theme: Theme = 'light'): string 
     } else if (isShape(n)) {
       if (n.type !== 'text') {
         const dash = n.style.dash ? ' stroke-dasharray="6 4"' : '';
-        out.push(`<path transform="translate(${r1(n.x)} ${r1(n.y)})" d="${outlinePath(n.type, n.w, n.h)}" fill="${color(n.style.fill)}" stroke="${color(n.style.stroke)}" stroke-width="1.5"${dash}/>`);
+        const fill = n.style.hollow ? 'none' : color(n.style.fill);
+        out.push(`<path transform="translate(${r1(n.x)} ${r1(n.y)})" d="${outlinePath(n.type, n.w, n.h)}" fill="${fill}" stroke="${color(n.style.stroke)}" stroke-width="1.5"${dash}/>`);
       }
       if (n.label) {
         const isText = n.type === 'text';

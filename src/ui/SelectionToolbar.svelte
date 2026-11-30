@@ -1,6 +1,6 @@
 <script lang="ts">
   import { MOD, type Editor, type UIState } from '../editor';
-  import { PALETTE } from '../model';
+  import { PALETTE, TEXT_SIZES, type Route, type Side } from '../model';
   import { themeColor } from '../theme';
   import type { AlignMode } from '../snap';
   import Icon from './Icon.svelte';
@@ -17,18 +17,32 @@
     { mode: 'bottom', icon: 'alignBottom', label: 'Align bottom (Alt+S)' },
   ];
 
+  const routes: { route: Route; icon: IconName; label: string }[] = [
+    { route: 'straight', icon: 'straight', label: 'Straight' },
+    { route: 'elbow', icon: 'elbow', label: 'Elbow' },
+    { route: 'loop', icon: 'loop', label: 'U-shape' },
+  ];
+  const sides: { side: Side; glyph: string }[] = [
+    { side: 'left', glyph: '←' },
+    { side: 'right', glyph: '→' },
+    { side: 'top', glyph: '↑' },
+    { side: 'bottom', glyph: '↓' },
+  ];
+
   const show = $derived(!!ui.selBox && !ui.interacting && !ui.editing && ui.tool === 'select');
+  let width = $state(480);
   const pos = $derived.by(() => {
     const b = ui.selBox;
     if (!b) return { x: 0, y: 0 };
-    const x = Math.min(Math.max((b.minX + b.maxX) / 2, 240), Math.max(ui.vw - 240, 240));
+    const half = width / 2 + 8;
+    const x = Math.min(Math.max((b.minX + b.maxX) / 2, half), Math.max(ui.vw - half, half));
     const above = b.minY - 60;
     return { x, y: above > 70 ? above : b.maxY + 16 };
   });
 </script>
 
 {#if show}
-  <div class="bar panel" style:left="{pos.x}px" style:top="{pos.y}px" role="toolbar" aria-label="Selection">
+  <div class="bar panel" bind:offsetWidth={width} style:left="{pos.x}px" style:top="{pos.y}px" role="toolbar" aria-label="Selection">
     {#if ui.selCount >= 2}
       {#each aligns as a (a.mode)}
         <button aria-label={a.label} title={a.label} onclick={() => editor.align(a.mode)}><Icon name={a.icon} size={18} /></button>
@@ -49,29 +63,31 @@
     {#if ui.hasGroup}
       <button class="text" title="Ungroup ({MOD}Shift+G)" onclick={() => editor.ungroupSelection()}>Ungroup</button>
     {/if}
-    {#if ui.hasArrow}
-      <button aria-label="Straight or elbow" title="Straight / elbow" onclick={() => editor.toggleRoute()}><Icon name="elbow" size={18} /></button>
+    {#if ui.arrow}
+      <div class="sep"></div>
+      {#each routes as r (r.route)}
+        <button class:on={ui.arrow.route === r.route} aria-pressed={ui.arrow.route === r.route} aria-label="{r.label} arrow" title="{r.label} arrow" onclick={() => editor.setRoute(r.route)}><Icon name={r.icon} size={18} /></button>
+      {/each}
+      {#if ui.arrow.route === 'loop'}
+        {#each sides as s (s.side)}
+          <button class="text" class:on={ui.arrow.side === s.side} aria-pressed={ui.arrow.side === s.side} aria-label="Loop round the {s.side}" title="Loop round the {s.side}" onclick={() => editor.setRoute('loop', s.side)}>{s.glyph}</button>
+        {/each}
+      {/if}
     {/if}
     <button aria-label="Dashed line" title="Dashed line" onclick={() => editor.toggleDash()}><Icon name="dash" size={18} /></button>
+    {#if ui.hollow !== null}
+      <button class:on={ui.hollow} aria-pressed={ui.hollow} aria-label="Outline only" title="Outline only (no fill)" onclick={() => editor.toggleHollow()}><span class="swatch hollow"></span></button>
+    {/if}
 
     {#if ui.text}
       <div class="sep"></div>
-      <button class="text" aria-label="Smaller text" title="Smaller text ({MOD}Shift+,)" onclick={() => editor.stepFontSize(-1)}>−</button>
-      <input
-        class="size"
-        type="number"
-        min="1"
-        max="400"
-        aria-label="Text size"
-        title="Text size"
-        placeholder="–"
-        value={ui.text.size ?? ''}
-        onchange={(e) => editor.setFontSize(e.currentTarget.valueAsNumber)}
-        onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-      />
-      <button class="text" aria-label="Larger text" title="Larger text ({MOD}Shift+.)" onclick={() => editor.stepFontSize(1)}>+</button>
-      <button class="text bold" class:on={ui.text.bold} aria-pressed={ui.text.bold} title="Bold ({MOD}B)" onclick={() => editor.toggleText('bold')}>B</button>
-      <button class="text mono" class:on={ui.text.mono} aria-pressed={ui.text.mono} title="Monospace" onclick={() => editor.toggleText('mono')}>Mono</button>
+      {#each TEXT_SIZES as s (s)}
+        <button class="text" class:on={ui.text.size === s} aria-pressed={ui.text.size === s} title="Text size {s.toUpperCase()} ({MOD}Shift+. / ,)" onclick={() => editor.setTextSize(s)}>{s.toUpperCase()}</button>
+      {/each}
+      <div class="sep"></div>
+      <button class="text" class:on={!ui.text.bold} aria-pressed={!ui.text.bold} title="Regular" onclick={() => editor.setBold(false)}>Regular</button>
+      <button class="text bold" class:on={ui.text.bold} aria-pressed={ui.text.bold} title="Bold ({MOD}B)" onclick={() => editor.setBold(true)}>Bold</button>
+      <button class="text mono" class:on={ui.text.mono} aria-pressed={ui.text.mono} title="Roboto Mono" onclick={() => editor.toggleText('mono')}>Mono</button>
     {/if}
 
     <div class="sep"></div>
@@ -92,6 +108,9 @@
     gap: 2px;
     padding: 4px;
     white-space: nowrap;
+    flex-wrap: wrap;
+    max-width: calc(100vw - 16px);
+    box-sizing: border-box;
   }
   button {
     min-width: 32px;
@@ -112,34 +131,15 @@
     font-size: 12px;
     font-weight: 500;
   }
-  .text.on {
+  button.on {
     background: var(--accent-soft);
     color: var(--accent);
   }
   .bold {
-    font-weight: 800;
+    font-weight: 700;
   }
   .mono {
-    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  }
-  .size {
-    width: 44px;
-    height: 28px;
-    box-sizing: border-box;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: transparent;
-    color: var(--ink);
-    font: inherit;
-    font-size: 12px;
-    text-align: center;
-    -moz-appearance: textfield;
-    appearance: textfield;
-  }
-  .size::-webkit-inner-spin-button,
-  .size::-webkit-outer-spin-button {
-    -webkit-appearance: none;
-    margin: 0;
+    font-family: 'Roboto Mono', ui-monospace, Menlo, Consolas, monospace;
   }
   .sep {
     width: 1px;
@@ -153,5 +153,9 @@
     border-radius: 50%;
     border: 1.5px solid;
     box-sizing: border-box;
+  }
+  .swatch.hollow {
+    border-color: currentColor;
+    background: transparent;
   }
 </style>

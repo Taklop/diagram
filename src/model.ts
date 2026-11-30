@@ -1,12 +1,17 @@
 export type Id = string;
 export type ShapeKind = 'rect' | 'ellipse' | 'person' | 'cylinder' | 'document' | 'text';
 
+export type TextSize = 's' | 'm' | 'l' | 'xl';
+export const TEXT_SIZES: readonly TextSize[] = ['s', 'm', 'l', 'xl'];
+
 export interface Style {
   fill: string;
   stroke: string;
   dash?: boolean;
-  /** Text size in px; unset means the default for the item type. */
-  size?: number;
+  /** Outline only: the fill isn't drawn, and only the outline can be clicked. */
+  hollow?: boolean;
+  /** Text size; unset means the default for the item type. */
+  size?: TextSize;
   bold?: boolean;
   mono?: boolean;
 }
@@ -41,11 +46,17 @@ export interface Point {
 /** An arrow end is either attached to a shape or a free point. */
 export type End = { nodeId: Id } | Point;
 
+export type Route = 'straight' | 'elbow' | 'loop';
+export type Side = 'left' | 'right' | 'top' | 'bottom';
+
 export interface ArrowNode extends Base {
   type: 'arrow';
   start: End;
   end: End;
-  route: 'straight' | 'elbow';
+  /** `loop` leaves and enters both ends on the same side, making a U. */
+  route: Route;
+  /** Which side a loop goes round; left when unset. */
+  side?: Side;
   label: string;
   style: Style;
 }

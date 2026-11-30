@@ -349,8 +349,8 @@ export function attachInput(ed: Editor, el: HTMLElement): () => void {
         case 'd': ed.duplicate(); break;
         case 'a': ed.selectAll(); break;
         case 'b': ed.toggleText('bold'); break;
-        case '>': case '.': ed.stepFontSize(1); break;
-        case '<': case ',': ed.stepFontSize(-1); break;
+        case '>': case '.': ed.stepTextSize(1); break;
+        case '<': case ',': ed.stepTextSize(-1); break;
         case '0': ed.setZoom(1); break;
         case '=': case '+': ed.zoomBy(1.25); break;
         case '-': ed.zoomBy(0.8); break;

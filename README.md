@@ -26,13 +26,13 @@ pnpm build      # production build in dist/
 | Alt+H / Alt+V | Space evenly across / down |
 | Arrows (Shift) | Nudge 1px (one grid step) |
 | Ctrl/⌘ Z, Shift Z, D, C, V, A | Undo, redo, duplicate, copy, paste, select all |
-| Ctrl/⌘ Shift . / Ctrl/⌘ Shift , | Larger / smaller text |
-| Ctrl/⌘ B | Bold text |
+| Ctrl/⌘ Shift . / Ctrl/⌘ Shift , | Text size up / down (S, M, L, XL) |
+| Ctrl/⌘ B | Regular / bold text |
 | Ctrl/⌘ 0, Shift+1 | 100% zoom, fit everything |
 
 Pan with Space-drag, the middle mouse button or scrolling; zoom with Ctrl/⌘ + scroll or pinch.
 
-The selection toolbar also sets the text size, bold and monospace. The sun/moon button switches between the light and dark theme; the dark theme shows the same colours with their lightness flipped, and SVG/PNG exports use the theme you're in.
+Text is Roboto. The selection toolbar sets the text size (S, M, L, XL), regular or bold, and Roboto Mono; makes shapes outline only (no fill, and only the outline is clickable, so items inside stay selectable); and routes arrows straight, elbowed, or as a U round one side (←, →, ↑, ↓), for arrows that leave and re-enter on the same side. The sun/moon button switches between the light and dark theme; the dark theme shows the same colours with their lightness flipped, and SVG/PNG exports use the theme you're in.
 
 ## How it's built
 

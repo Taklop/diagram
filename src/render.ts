@@ -7,6 +7,8 @@ import {
   arrowHead,
   arrowPoints,
   fontOf,
+  MONO,
+  SANS,
   handlePoint,
   labelTop,
   labelWidth,
@@ -77,6 +79,14 @@ export class Renderer {
   ) {
     this.sctx = scene.getContext('2d', { alpha: false })!;
     this.octx = overlay.getContext('2d')!;
+    // Text is measured once and cached: measure again when the web fonts arrive.
+    const loads = [SANS, MONO].flatMap((f) => [document.fonts.load(`400 14px ${f}`), document.fonts.load(`700 14px ${f}`)]);
+    Promise.all(loads).then(() => {
+      this.widths.clear();
+      this.wraps.clear();
+      this.ed.refitText();
+      this.request(true);
+    }, () => {});
   }
 
   resize(w: number, h: number): void {
@@ -222,8 +232,10 @@ export class Renderer {
     ctx.setTransform(xf.k, 0, 0, xf.k, s.x * xf.k + xf.ox, s.y * xf.k + xf.oy);
     if (s.type !== 'text') {
       const p = this.path(s.type, s.w, s.h);
-      pen.fill(themeColor(s.style.fill, theme));
-      ctx.fill(p);
+      if (!s.style.hollow) {
+        pen.fill(themeColor(s.style.fill, theme));
+        ctx.fill(p);
+      }
       pen.stroke(themeColor(s.style.stroke, theme));
       if (s.style.dash) ctx.setLineDash([6, 4]);
       ctx.stroke(p);
@@ -291,8 +303,10 @@ export class Renderer {
         lines.moveTo(pts[0].x, pts[0].y);
         for (let i = 1; i < pts.length; i++) lines.lineTo(pts[i].x, pts[i].y);
       } else if (isShape(n) && n.type !== 'text') {
-        pen.fill(themeColor(n.style.fill, theme));
-        ctx.fillRect(n.x, n.y, n.w, n.h);
+        if (!n.style.hollow) {
+          pen.fill(themeColor(n.style.fill, theme));
+          ctx.fillRect(n.x, n.y, n.w, n.h);
+        }
         outlines.rect(n.x, n.y, n.w, n.h);
       }
     }

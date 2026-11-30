@@ -1,4 +1,4 @@
-import type { End, Id, Point, ShapeKind, ShapeNode, Store, Style } from './model';
+import type { ArrowNode, End, Id, Point, ShapeKind, ShapeNode, Side, Store, Style, TextSize } from './model';
 import { isBound, isShape } from './model';
 
 export interface Box {
@@ -8,11 +8,10 @@ export interface Box {
   maxY: number;
 }
 
-export const SANS = 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
-export const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace';
+export const SANS = 'Roboto, system-ui, -apple-system, "Segoe UI", sans-serif';
+export const MONO = '"Roboto Mono", ui-monospace, Menlo, Consolas, monospace';
 
-/** Text sizes users can step through. */
-export const FONT_SIZES: readonly number[] = [10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 64];
+export const SIZE_PX: Record<TextSize, number> = { s: 12, m: 14, l: 18, xl: 24 };
 
 export interface Font {
   /** canvas `font` string */
@@ -26,24 +25,28 @@ export interface Font {
 
 const fontCache = new Map<string, Font>();
 /** Styles are replaced, never mutated, so the font can hang off the style object. */
-const byStyle = new WeakMap<Style, { role: number; font: Font }>();
+const byStyle = new WeakMap<Style, { arrow: boolean; font: Font }>();
 
-/** The font an item's text is drawn in: its style over the default for its type. */
+/** Text size of an item: its own, or small for arrow labels and medium for everything else. */
+export const textSizeOf = (n: { type: string; style: Style }): TextSize => n.style.size ?? (n.type === 'arrow' ? 's' : 'm');
+
+/** The font an item's text is drawn in. */
 export function fontOf(n: { type: string; style: Style }): Font {
-  const role = n.type === 'text' ? 0 : n.type === 'arrow' ? 1 : 2;
+  const arrow = n.type === 'arrow';
   const hit = byStyle.get(n.style);
-  if (hit?.role === role) return hit.font;
-  const { size: sz, bold, mono } = n.style;
-  const key = `${role}|${sz}|${bold}|${mono}`;
+  if (hit?.arrow === arrow) return hit.font;
+  const level = textSizeOf(n);
+  const { bold, mono } = n.style;
+  const key = `${level}|${bold}|${mono}`;
   let f = fontCache.get(key);
   if (!f) {
-    const size = sz ?? [16, 12, 14][role];
-    const weight = bold ? 700 : role === 0 ? 400 : 500;
+    const size = SIZE_PX[level];
+    const weight = bold ? 700 : 400;
     const family = mono ? MONO : SANS;
     f = { css: `${weight} ${size}px ${family}`, size, weight, family, lh: Math.round(size * 1.3) };
     fontCache.set(key, f);
   }
-  byStyle.set(n.style, { role, font: f });
+  byStyle.set(n.style, { arrow, font: f });
   return f;
 }
 
@@ -165,13 +168,18 @@ export function labelTop(s: ShapeNode, lines: number): number {
 
 // ---- hit testing ----------------------------------------------------------
 
+/** Hollow shapes are only hit near their outline, so things inside them stay clickable. */
 export function hitShape(s: ShapeNode, p: Point, tol: number): boolean {
+  const hollow = s.style.hollow && s.type !== 'text';
   if (s.type === 'ellipse') {
-    const rx = s.w / 2 + tol, ry = s.h / 2 + tol;
     const dx = p.x - (s.x + s.w / 2), dy = p.y - (s.y + s.h / 2);
-    return (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) <= 1;
+    const inside = (rx: number, ry: number) => rx > 0 && ry > 0 && (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) <= 1;
+    const outer = inside(s.w / 2 + tol, s.h / 2 + tol);
+    return hollow ? outer && !inside(s.w / 2 - tol, s.h / 2 - tol) : outer;
   }
-  return p.x >= s.x - tol && p.x <= s.x + s.w + tol && p.y >= s.y - tol && p.y <= s.y + s.h + tol;
+  const outer = p.x >= s.x - tol && p.x <= s.x + s.w + tol && p.y >= s.y - tol && p.y <= s.y + s.h + tol;
+  if (!hollow) return outer;
+  return outer && !(p.x > s.x + tol && p.x < s.x + s.w - tol && p.y > s.y + tol && p.y < s.y + s.h - tol);
 }
 
 export function distToSegment(p: Point, a: Point, b: Point): number {
@@ -269,10 +277,31 @@ function elbow(A: Resolved, B: Resolved): Point[] {
   return [sa, { x: sa.x, y: my }, { x: sb.x, y: my }, sb];
 }
 
-export function arrowPoints(store: Store, a: { start: End; end: End; route: 'straight' | 'elbow' }): Point[] {
+/** How far a loop runs beyond the outermost end. */
+const LOOP = 24;
+
+function loop(A: Resolved, B: Resolved, side: Side): Point[] {
+  const out = ({ p, shape: s }: Resolved): Point => {
+    if (!s) return p;
+    if (side === 'left') return { x: s.x - GAP, y: p.y };
+    if (side === 'right') return { x: s.x + s.w + GAP, y: p.y };
+    if (side === 'top') return { x: p.x, y: s.y - GAP };
+    return { x: p.x, y: s.y + s.h + GAP };
+  };
+  const sa = out(A), sb = out(B);
+  if (side === 'left' || side === 'right') {
+    const x = side === 'left' ? Math.min(sa.x, sb.x) - LOOP : Math.max(sa.x, sb.x) + LOOP;
+    return [sa, { x, y: sa.y }, { x, y: sb.y }, sb];
+  }
+  const y = side === 'top' ? Math.min(sa.y, sb.y) - LOOP : Math.max(sa.y, sb.y) + LOOP;
+  return [sa, { x: sa.x, y }, { x: sb.x, y }, sb];
+}
+
+export function arrowPoints(store: Store, a: Pick<ArrowNode, 'start' | 'end' | 'route' | 'side'>): Point[] {
   const A = resolveEnd(store, a.start);
   const B = resolveEnd(store, a.end);
   if (a.route === 'elbow') return elbow(A, B);
+  if (a.route === 'loop') return loop(A, B, a.side ?? 'left');
   return [A.shape ? clip(A.shape, B.p) : A.p, B.shape ? clip(B.shape, A.p) : B.p];
 }
 

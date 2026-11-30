@@ -5,6 +5,7 @@ import {
   TEXT_STYLE,
   Store,
   isShape,
+  TEXT_SIZES,
   type ArrowNode,
   type End,
   type Id,
@@ -12,13 +13,16 @@ import {
   type Point,
   type ShapeKind,
   type ShapeNode,
+  type Route,
+  type Side,
   type Style,
+  type TextSize,
 } from './model';
 import { Spatial } from './spatial';
 import {
   type Box,
   type Handle,
-  FONT_SIZES,
+  textSizeOf,
   HANDLES,
   arrowPoints,
   fontOf,
@@ -74,7 +78,6 @@ export interface UIState {
   selCount: number;
   selBox: Box | null;
   hasGroup: boolean;
-  hasArrow: boolean;
   scopeDepth: number;
   editing: EditRect | null;
   toast: string | null;
@@ -84,7 +87,11 @@ export interface UIState {
   frameMs: number | null;
   theme: Theme;
   /** Text settings shared by everything selected; size is null when they differ. */
-  text: { size: number | null; bold: boolean; mono: boolean } | null;
+  text: { size: TextSize | null; bold: boolean; mono: boolean } | null;
+  /** Whether every selected shape is outline only; null when no shape is selected. */
+  hollow: boolean | null;
+  /** Route shared by the selected arrows (null when they differ); absent without arrows. */
+  arrow: { route: Route | null; side: Side | null } | null;
 }
 
 export type HandleHit = { kind: 'resize'; handle: Handle } | { kind: 'endpoint'; which: 'start' | 'end' };
@@ -194,23 +201,29 @@ export class Editor {
 
   snapshot(): UIState {
     const sb = this.selection.size ? this.selectionBox() : null;
-    let hasGroup = false, hasArrow = false;
-    for (const id of this.selection) {
-      const t = this.store.get(id)?.type;
-      if (t === 'group') hasGroup = true;
-      if (t === 'arrow') hasArrow = true;
-    }
+    let hasGroup = false;
+    for (const id of this.selection) if (this.store.get(id)?.type === 'group') hasGroup = true;
     let text: UIState['text'] = null;
+    let hollow: boolean | null = null;
+    let arrow: UIState['arrow'] = null;
     for (const id of ops.leafIds(this.store, this.selection)) {
       const n = this.store.get(id);
       if (!n || n.type === 'group') continue;
-      const size = fontOf(n).size, bold = !!n.style.bold, mono = !!n.style.mono;
+      const size = textSizeOf(n), bold = !!n.style.bold, mono = !!n.style.mono;
       if (!text) text = { size, bold, mono };
       else {
         if (text.size !== size) text.size = null;
         text.bold &&= bold;
         text.mono &&= mono;
       }
+      if (n.type === 'arrow') {
+        const side = n.route === 'loop' ? (n.side ?? 'left') : null;
+        if (!arrow) arrow = { route: n.route, side };
+        else {
+          if (arrow.route !== n.route) arrow.route = null;
+          if (arrow.side !== side) arrow.side = null;
+        }
+      } else if (n.type !== 'text') hollow = (hollow ?? true) && !!n.style.hollow;
     }
     let depth = 0;
     for (let s = this.store.get(this.scope); s; s = this.store.get(s.parentId)) depth++;
@@ -222,7 +235,6 @@ export class Editor {
       selCount: this.selection.size,
       selBox: sb ? this.screenBox(sb) : null,
       hasGroup,
-      hasArrow,
       scopeDepth: depth,
       editing: this.editing ? this.editRect() : null,
       toast: this.toast,
@@ -232,6 +244,8 @@ export class Editor {
       frameMs: this.bench ? this.frameMs : null,
       theme: this.theme,
       text,
+      hollow,
+      arrow,
     };
   }
 
@@ -503,17 +517,21 @@ export class Editor {
   }
 
   toggleDash(): void {
-    const leaves = [...ops.leafIds(this.store, this.selection)];
-    const on = !leaves.every((id) => {
-      const n = this.store.get(id);
-      return n && n.type !== 'group' && n.style.dash;
-    });
-    this.store.transact(() => {
-      for (const id of leaves) {
-        const n = this.store.get(id);
-        if (n && n.type !== 'group' && n.type !== 'text') this.store.update(id, { style: { ...n.style, dash: on || undefined } });
-      }
-    });
+    this.toggleFlag('dash', (n) => n.type !== 'text');
+  }
+
+  /** Outline only, or filled. */
+  toggleHollow(): void {
+    this.toggleFlag('hollow', (n) => n.type !== 'text' && n.type !== 'arrow');
+  }
+
+  /** Turn a style flag on for the selected items it applies to, or off if they all have it. */
+  private toggleFlag(key: 'dash' | 'hollow', applies: (n: ShapeNode | ArrowNode) => boolean): void {
+    const items = [...ops.leafIds(this.store, this.selection)]
+      .map((id) => this.store.get(id))
+      .filter((n): n is ShapeNode | ArrowNode => !!n && n.type !== 'group' && applies(n));
+    const on = !items.every((n) => n.style[key]);
+    this.store.transact(() => items.forEach((n) => this.store.update(n.id, { style: { ...n.style, [key]: on || undefined } })));
   }
 
   /** Restyle the text of every selected item. Text items are resized to fit. */
@@ -529,17 +547,20 @@ export class Editor {
     });
   }
 
-  setFontSize(size: number): void {
-    if (Number.isFinite(size) && size > 0) this.restyleText(() => ({ size: Math.min(Math.round(size), 400) }));
+  setTextSize(size: TextSize): void {
+    this.restyleText(() => ({ size }));
   }
 
-  /** Each item moves to the next preset size up or down from its own. */
-  stepFontSize(dir: 1 | -1): void {
+  /** Each item moves one size up or down from its own. */
+  stepTextSize(dir: 1 | -1): void {
     this.restyleText((n) => {
-      const cur = fontOf(n).size;
-      const next = dir > 0 ? FONT_SIZES.find((s) => s > cur) : [...FONT_SIZES].reverse().find((s) => s < cur);
-      return { size: next ?? cur };
+      const i = TEXT_SIZES.indexOf(textSizeOf(n)) + dir;
+      return { size: TEXT_SIZES[Math.max(0, Math.min(TEXT_SIZES.length - 1, i))] };
     });
+  }
+
+  setBold(bold: boolean): void {
+    this.restyleText(() => ({ bold: bold || undefined }));
   }
 
   toggleText(key: 'bold' | 'mono'): void {
@@ -548,10 +569,22 @@ export class Editor {
     this.restyleText(() => ({ [key]: on || undefined }));
   }
 
-  toggleRoute(): void {
-    const arrows = [...this.selection].map((id) => this.store.get(id)).filter((n): n is ArrowNode => n?.type === 'arrow');
-    const route = arrows.some((a) => a.route === 'straight') ? 'elbow' : 'straight';
-    this.store.transact(() => arrows.forEach((a) => this.store.update(a.id, { route })));
+  /** Fit text items to their text again, outside undo (the font they were measured in may have changed). */
+  refitText(): void {
+    for (const n of [...this.store.values()]) {
+      if (n.type !== 'text') continue;
+      const { w, h } = this.textSize(n.label, n.style);
+      if (w !== n.w || h !== n.h) this.store.update(n.id, { w, h });
+    }
+    this.store.emit();
+  }
+
+  /** Route of the selected arrows; a side makes them loop round that side. */
+  setRoute(route: Route, side?: Side): void {
+    const arrows = [...ops.leafIds(this.store, this.selection)]
+      .map((id) => this.store.get(id))
+      .filter((n): n is ArrowNode => n?.type === 'arrow');
+    this.store.transact(() => arrows.forEach((a) => this.store.update(a.id, { route, side: route === 'loop' ? (side ?? a.side ?? 'left') : undefined })));
   }
 
   nudge(dx: number, dy: number): void {

@@ -12,7 +12,7 @@
   --on-ink: #ffffff;
   --on-ink-muted: #d4d4d8;
   color-scheme: light;
-  font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: Roboto, system-ui, -apple-system, 'Segoe UI', sans-serif;
   color: var(--ink);
 }
 
