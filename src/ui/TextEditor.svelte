@@ -14,6 +14,16 @@
 
   function onkeydown(e: KeyboardEvent) {
     e.stopPropagation();
+    const mod = e.ctrlKey || e.metaKey;
+    // same style shortcuts as on the canvas, applied to the whole box
+    if (mod && e.key.toLowerCase() === 'b') {
+      e.preventDefault();
+      return editor.toggleText('bold');
+    }
+    if (mod && e.shiftKey && (e.code === 'Period' || e.code === 'Comma')) {
+      e.preventDefault();
+      return editor.stepTextSize(e.code === 'Period' ? 1 : -1);
+    }
     const done =
       e.key === 'Escape' ||
       (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) ||

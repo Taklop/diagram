@@ -215,7 +215,7 @@ export class Editor {
     let hollow: boolean | null = null;
     let corners: UIState['corners'] = null;
     let arrow: UIState['arrow'] = null;
-    for (const id of ops.leafIds(this.store, this.selection)) {
+    for (const id of this.targets()) {
       const n = this.store.get(id);
       if (!n || n.type === 'group') continue;
       const size = textSizeOf(n), bold = !!n.style.bold, mono = !!n.style.mono;
@@ -527,9 +527,20 @@ export class Editor {
     this.store.transact(() => ids.forEach((id, i) => ops.translate(this.store, [id], d[i].x, d[i].y)));
   }
 
+  /** What styling acts on: the item being typed in, or everything selected. */
+  private targets(): Set<Id> {
+    return this.editing ? new Set([this.editing]) : ops.leafIds(this.store, this.selection);
+  }
+
+  /** One undo step; while typing it joins the edit's step, so tell listeners straight away. */
+  private restyle(fn: () => void): void {
+    this.store.transact(fn);
+    this.store.emit();
+  }
+
   setStyle(s: Style): void {
-    this.store.transact(() => {
-      for (const id of ops.leafIds(this.store, this.selection)) {
+    this.restyle(() => {
+      for (const id of this.targets()) {
         const n = this.store.get(id);
         if (n?.type === 'arrow') this.store.update(id, { style: { ...n.style, stroke: s.stroke } });
         else if (n?.type === 'text') this.store.update(id, { style: { ...n.style, stroke: s.stroke } });
@@ -544,8 +555,8 @@ export class Editor {
 
   /** Set the radius of the chosen corners (clockwise from top left) of every selected rectangle. */
   setCorners(which: readonly boolean[], corner: Corner): void {
-    this.store.transact(() => {
-      for (const id of ops.leafIds(this.store, this.selection)) {
+    this.restyle(() => {
+      for (const id of this.targets()) {
         const n = this.store.get(id);
         if (n?.type !== 'rect') continue;
         const next = (n.style.corners ?? MEDIUM_CORNERS).map((c, i) => (which[i] ? corner : c)) as unknown as Corners;
@@ -561,17 +572,17 @@ export class Editor {
 
   /** Turn a style flag on for the selected items it applies to, or off if they all have it. */
   private toggleFlag(key: 'dash' | 'hollow', applies: (n: ShapeNode | ArrowNode) => boolean): void {
-    const items = [...ops.leafIds(this.store, this.selection)]
+    const items = [...this.targets()]
       .map((id) => this.store.get(id))
       .filter((n): n is ShapeNode | ArrowNode => !!n && n.type !== 'group' && applies(n));
     const on = !items.every((n) => n.style[key]);
-    this.store.transact(() => items.forEach((n) => this.store.update(n.id, { style: { ...n.style, [key]: on || undefined } })));
+    this.restyle(() => items.forEach((n) => this.store.update(n.id, { style: { ...n.style, [key]: on || undefined } })));
   }
 
   /** Restyle the text of every selected item. Text items are resized to fit. */
   private restyleText(patch: (n: ShapeNode | ArrowNode) => TextStyle): void {
-    this.store.transact(() => {
-      for (const id of ops.leafIds(this.store, this.selection)) {
+    this.restyle(() => {
+      for (const id of this.targets()) {
         const n = this.store.get(id);
         if (!n || n.type === 'group') continue;
         const style = { ...n.style, ...patch(n) };
@@ -598,7 +609,7 @@ export class Editor {
   }
 
   toggleText(key: 'bold' | 'mono'): void {
-    const leaves = [...ops.leafIds(this.store, this.selection)].map((id) => this.store.get(id));
+    const leaves = [...this.targets()].map((id) => this.store.get(id));
     const on = !leaves.every((n) => !n || n.type === 'group' || n.style[key]);
     this.restyleText(() => ({ [key]: on || undefined }));
   }
@@ -615,10 +626,10 @@ export class Editor {
 
   /** Route of the selected arrows; a side makes them loop round that side. */
   setRoute(route: Route, side?: Side): void {
-    const arrows = [...ops.leafIds(this.store, this.selection)]
+    const arrows = [...this.targets()]
       .map((id) => this.store.get(id))
       .filter((n): n is ArrowNode => n?.type === 'arrow');
-    this.store.transact(() => arrows.forEach((a) => this.store.update(a.id, { route, side: route === 'loop' ? (side ?? a.side ?? 'left') : undefined })));
+    this.restyle(() => arrows.forEach((a) => this.store.update(a.id, { route, side: route === 'loop' ? (side ?? a.side ?? 'left') : undefined })));
   }
 
   nudge(dx: number, dy: number): void {

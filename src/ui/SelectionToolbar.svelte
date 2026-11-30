@@ -40,7 +40,12 @@
     return picked.length && picked.every((c) => c === picked[0]) ? picked[0] : null;
   });
 
-  const show = $derived(!!ui.selBox && !ui.interacting && !ui.editing && ui.tool === 'select');
+  // While typing, only text controls show, and clicking them keeps the caret in the text box.
+  const show = $derived(!ui.interacting && (!!ui.editing || (!!ui.selBox && ui.tool === 'select')));
+  const box = $derived.by(() => {
+    const e = ui.editing;
+    return ui.selBox ?? (e && { minX: e.left, minY: e.top, maxX: e.left + e.width, maxY: e.top + e.height });
+  });
   let width = $state(480);
   let height = $state(44);
   /**
@@ -48,7 +53,7 @@
    * `up`: pop-ups open above the bar, away from the selection, when there's room.
    */
   const pos = $derived.by(() => {
-    const b = ui.selBox;
+    const b = box;
     if (!b) return { x: 0, y: 0, up: false };
     const half = width / 2 + 8;
     const x = Math.min(Math.max((b.minX + b.maxX) / 2, half), Math.max(ui.vw - half, half));
@@ -61,7 +66,18 @@
 </script>
 
 {#if show}
-  <div class="bar panel" bind:offsetWidth={width} bind:offsetHeight={height} style:left="{pos.x}px" style:top="{pos.y}px" role="toolbar" aria-label="Selection">
+  <div
+    class="bar panel"
+    bind:offsetWidth={width}
+    bind:offsetHeight={height}
+    style:left="{pos.x}px"
+    style:top="{pos.y}px"
+    role="toolbar"
+    aria-label="Selection"
+    tabindex="-1"
+    onmousedown={(e) => ui.editing && e.preventDefault()}
+  >
+    {#if !ui.editing}
     {#if ui.selCount >= 2}
       {#each aligns as a (a.mode)}
         <button aria-label={a.label} title={a.label} onclick={() => editor.align(a.mode)}><Icon name={a.icon} size={18} /></button>
@@ -113,9 +129,10 @@
         </div>
       {/if}
     {/if}
+    {/if}
 
     {#if ui.text}
-      <div class="sep"></div>
+      {#if !ui.editing}<div class="sep"></div>{/if}
       {#each TEXT_SIZES as s (s)}
         <button class="text" class:on={ui.text.size === s} aria-pressed={ui.text.size === s} title="Text size {s.toUpperCase()} ({MOD}Shift+. / ,)" onclick={() => editor.setTextSize(s)}>{s.toUpperCase()}</button>
       {/each}

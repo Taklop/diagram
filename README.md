@@ -16,7 +16,7 @@ pnpm build      # production build in dist/
 | --- | --- |
 | V R O P C D T A | Select, rectangle, ellipse, person, cylinder, document, text, arrow |
 | G | Snap to grid: 20 → 10 → 5 → off (hold Alt while dragging to place freely) |
-| Enter / double-click | Edit label, or go inside a group |
+| Enter / double-click | Edit label, or go inside a group. While typing, the toolbar's size, bold, mono and colour apply to the whole label and you keep typing |
 | Esc | Leave the group / clear selection |
 | Tab / Shift+Tab | Next / previous item |
 | Ctrl/⌘ G, Ctrl/⌘ Shift G | Group, ungroup |
