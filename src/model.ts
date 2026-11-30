@@ -65,6 +65,8 @@ export interface ArrowNode extends Base {
   route: Route;
   /** Which side a loop goes round; left when unset. */
   side?: Side;
+  /** Corners the user dragged an elbow or loop route into; the route is automatic without them. */
+  bends?: Point[];
   label: string;
   style: Style;
 }

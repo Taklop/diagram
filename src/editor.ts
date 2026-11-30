@@ -114,7 +114,11 @@ export interface UIState {
   arrow: { route: Route | null; side: Side | null } | null;
 }
 
-export type HandleHit = { kind: 'resize'; handle: Handle } | { kind: 'endpoint'; which: 'start' | 'end' };
+export type HandleHit =
+  | { kind: 'resize'; handle: Handle }
+  | { kind: 'endpoint'; which: 'start' | 'end' }
+  /** the middle of segment `index` of an elbow or loop arrow; `level` when it runs across */
+  | { kind: 'segment'; index: number; level: boolean };
 
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 export const MOD = isMac ? '⌘' : 'Ctrl+';
@@ -413,8 +417,22 @@ export class Editor {
       const pts = arrowPoints(this.store, n);
       if (near(this.toScreen(pts[pts.length - 1]))) return { kind: 'endpoint', which: 'end' };
       if (near(this.toScreen(pts[0]))) return { kind: 'endpoint', which: 'start' };
+      for (const s of this.segmentHandles(n)) if (near(s.p)) return { kind: 'segment', index: s.index, level: s.level };
     }
     return null;
+  }
+
+  /** Screen points where the segments of a selected elbow or loop arrow can be dragged sideways. */
+  segmentHandles(a: ArrowNode): { p: Point; index: number; level: boolean }[] {
+    if (a.route === 'straight') return [];
+    const pts = arrowPoints(this.store, a).map((p) => this.toScreen(p));
+    const out: { p: Point; index: number; level: boolean }[] = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p = pts[i], q = pts[i + 1];
+      if (Math.hypot(q.x - p.x, q.y - p.y) < 24) continue;
+      out.push({ p: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, index: i, level: Math.abs(p.y - q.y) < 0.5 });
+    }
+    return out;
   }
 
   // ---- creating -----------------------------------------------------------
@@ -647,7 +665,8 @@ export class Editor {
     const arrows = [...this.targets()]
       .map((id) => this.store.get(id))
       .filter((n): n is ArrowNode => n?.type === 'arrow');
-    this.restyle(() => arrows.forEach((a) => this.store.update(a.id, { route, side: route === 'loop' ? (side ?? a.side ?? 'left') : undefined })));
+    // picking a route again also clears any corners dragged into it
+    this.restyle(() => arrows.forEach((a) => this.store.update(a.id, { route, side: route === 'loop' ? (side ?? a.side ?? 'left') : undefined, bends: undefined })));
   }
 
   nudge(dx: number, dy: number): void {

@@ -2,12 +2,20 @@
  * Edits that touch several items. All of them expect to run inside
  * `store.transact()` so they become one undo step.
  */
-import { type ArrowNode, type End, type Id, type Node, type Store, isBound } from './model';
+import { type ArrowNode, type End, type Id, type Node, type Point, type Store, isBound } from './model';
 import { type Box, arrowPoints } from './geometry';
 
 export const newId = (): Id => crypto.randomUUID();
 
 export const shiftEnd = (e: End, dx: number, dy: number): End => (isBound(e) ? e : { x: e.x + dx, y: e.y + dy });
+
+/** Patch moving an arrow by dx/dy: its free ends and its corners; null when it only follows its shapes. */
+export function shiftArrow(n: ArrowNode, dx: number, dy: number): Partial<ArrowNode> | null {
+  const patch: Partial<ArrowNode> = {};
+  if (!isBound(n.start) || !isBound(n.end)) Object.assign(patch, { start: shiftEnd(n.start, dx, dy), end: shiftEnd(n.end, dx, dy) });
+  if (n.bends) patch.bends = n.bends.map((p) => ({ x: p.x + dx, y: p.y + dy }));
+  return patch.start || patch.bends ? patch : null;
+}
 
 /** Shapes and arrows under the given items (groups are expanded). */
 export function leafIds(store: Store, ids: Iterable<Id>): Set<Id> {
@@ -27,9 +35,8 @@ export function translate(store: Store, ids: Iterable<Id>, dx: number, dy: numbe
   for (const id of leafIds(store, ids)) {
     const n = store.get(id)!;
     if (n.type === 'arrow') {
-      if (!isBound(n.start) || !isBound(n.end)) {
-        store.update(id, { start: shiftEnd(n.start, dx, dy), end: shiftEnd(n.end, dx, dy) });
-      }
+      const patch = shiftArrow(n, dx, dy);
+      if (patch) store.update(id, patch);
     } else if (n.type !== 'group') {
       store.update(id, { x: n.x + dx, y: n.y + dy });
     }
@@ -47,7 +54,7 @@ export function scaleItems(store: Store, orig: readonly Node[], from: Box, to: B
   const my = (y: number) => to.minY + (y - from.minY) * sy;
   const end = (e: End): End => (isBound(e) ? e : { x: mx(e.x), y: my(e.y) });
   for (const n of orig) {
-    if (n.type === 'arrow') store.update(n.id, { start: end(n.start), end: end(n.end) });
+    if (n.type === 'arrow') store.update(n.id, { start: end(n.start), end: end(n.end), bends: n.bends?.map((p) => ({ x: mx(p.x), y: my(p.y) })) });
     else if (n.type === 'text') store.update(n.id, { x: mx(n.x + n.w / 2) - n.w / 2, y: my(n.y + n.h / 2) - n.h / 2 });
     else if (n.type !== 'group') store.update(n.id, { x: mx(n.x), y: my(n.y), w: n.w * sx, h: n.h * sy });
   }
@@ -212,8 +219,10 @@ export function insertNodes(store: Store, nodes: Node[], parentId: Id | null, dx
     const pid = isTop ? parentId : ids.get(n.parentId!)!;
     const ord = isTop ? order++ : n.order;
     let copy: Node;
-    if (n.type === 'arrow') copy = { ...n, id, parentId: pid, order: ord, start: remap(n.start), end: remap(n.end) };
-    else if (n.type === 'group') copy = { ...n, id, parentId: pid, order: ord };
+    if (n.type === 'arrow') {
+      const bends = n.bends?.map((p) => ({ x: p.x + dx, y: p.y + dy }));
+      copy = { ...n, id, parentId: pid, order: ord, start: remap(n.start), end: remap(n.end), bends };
+    } else if (n.type === 'group') copy = { ...n, id, parentId: pid, order: ord };
     else copy = { ...n, id, parentId: pid, order: ord, x: n.x + dx, y: n.y + dy };
     store.put(copy);
     if (isTop) top.push(id);

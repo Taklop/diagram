@@ -95,6 +95,7 @@ export function parseDoc(text: string): Node[] {
         end: e,
         route: raw.route === 'elbow' || raw.route === 'loop' ? raw.route : 'straight',
         side: SIDES.has(raw.side) ? (raw.side as Side) : undefined,
+        bends: Array.isArray(raw.bends) && raw.bends.length && raw.bends.every((p) => num(p?.x) && num(p?.y)) ? raw.bends.map((p) => ({ x: p.x, y: p.y })) : undefined,
         label: str(raw.label, ''),
         style: style(raw.style, { fill: 'none', stroke: '#3f3f46' }),
       });

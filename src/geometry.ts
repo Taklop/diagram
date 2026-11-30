@@ -342,12 +342,73 @@ function loop(A: Resolved, B: Resolved, side: Side): Point[] {
   return [sa, { x: sa.x, y }, { x: sb.x, y }, sb];
 }
 
-export function arrowPoints(store: Store, a: Pick<ArrowNode, 'start' | 'end' | 'route' | 'side'>): Point[] {
+type Dir = 'h' | 'v';
+
+const within = (v: number, lo: number, len: number) => v >= lo && v <= lo + len;
+
+/** Which way an end naturally heads for `t`: straight out of a shape's side if it can. */
+function headFor({ p, shape: s }: Resolved, t: Point): Dir {
+  if (s && within(t.y, s.y, s.h)) return 'h';
+  if (s && within(t.x, s.x, s.w)) return 'v';
+  return Math.abs(t.x - p.x) >= Math.abs(t.y - p.y) ? 'h' : 'v';
+}
+
+/**
+ * Right-angled lead from an end to `t`: the end's point (on the shape's outline when attached),
+ * plus a corner when it can't line up with `t` directly. Off a shape it arrives at `t` along `d`.
+ */
+function lead({ p, shape: s }: Resolved, t: Point, d: Dir): Point[] {
+  if (!s) {
+    // a loose end turns so the long stretch is the one at the end, pointing its arrowhead the right way
+    if (Math.abs(p.x - t.x) < 0.5 || Math.abs(p.y - t.y) < 0.5) return [p];
+    return [p, Math.abs(p.y - t.y) >= Math.abs(p.x - t.x) ? { x: p.x, y: t.y } : { x: t.x, y: p.y }];
+  }
+  const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
+  const sideX = t.x >= cx ? s.x + s.w + GAP : s.x - GAP;
+  const sideY = t.y >= cy ? s.y + s.h + GAP : s.y - GAP;
+  if (d === 'h') return within(t.y, s.y, s.h) ? [{ x: sideX, y: t.y }] : [{ x: cx, y: sideY }, { x: cx, y: t.y }];
+  return within(t.x, s.x, s.w) ? [{ x: t.x, y: sideY }] : [{ x: sideX, y: cy }, { x: t.x, y: cy }];
+}
+
+/** A route through the user's own corners; the ends join them at right angles. */
+function bent(A: Resolved, B: Resolved, bends: Point[]): Point[] {
+  const first = bends[0], last = bends[bends.length - 1];
+  const across = (a: Point, b: Point): Dir => (Math.abs(a.y - b.y) < 0.5 ? 'v' : 'h');
+  const dA = bends.length > 1 ? across(first, bends[1]) : headFor(A, first);
+  const dB = bends.length > 1 ? across(bends[bends.length - 2], last) : headFor(B, last);
+  return [...lead(A, first, dA), ...bends, ...lead(B, last, dB).reverse()];
+}
+
+export function arrowPoints(store: Store, a: Pick<ArrowNode, 'start' | 'end' | 'route' | 'side' | 'bends'>): Point[] {
   const A = resolveEnd(store, a.start);
   const B = resolveEnd(store, a.end);
+  if (a.route !== 'straight' && a.bends?.length) return bent(A, B, a.bends);
   if (a.route === 'elbow') return elbow(A, B);
   if (a.route === 'loop') return loop(A, B, a.side ?? 'left');
   return [A.shape ? clip(A.shape, B.p) : A.p, B.shape ? clip(B.shape, A.p) : B.p];
+}
+
+/**
+ * Corners after sliding segment `i` of route `pts` across to `at` (a y for a level segment,
+ * an x for an upright one). A route that is one straight segment gets a single corner, so it
+ * can bend round to either end's side.
+ */
+export function slideSegment(pts: Point[], i: number, at: number): Point[] {
+  const level = Math.abs(pts[i].y - pts[i + 1].y) < 0.5;
+  const next = pts.map((q, j) => (j === i || j === i + 1 ? (level ? { x: q.x, y: at } : { x: at, y: q.y }) : q));
+  if (pts.length === 2) return [{ x: (next[0].x + next[1].x) / 2, y: (next[0].y + next[1].y) / 2 }];
+  return next.slice(1, -1);
+}
+
+/** Drop corners that sit on a straight run (or on top of each other). */
+export function tidyBends(pts: Point[]): Point[] {
+  const out: Point[] = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = out[out.length - 1], b = pts[i], c = pts[i + 1];
+    const straight = (Math.abs(a.x - b.x) < 0.5 && Math.abs(b.x - c.x) < 0.5) || (Math.abs(a.y - b.y) < 0.5 && Math.abs(b.y - c.y) < 0.5);
+    if (!straight) out.push(b);
+  }
+  return out.slice(1);
 }
 
 /** Arrowhead triangle at the last point: [tip, left, right]. */

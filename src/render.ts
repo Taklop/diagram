@@ -384,6 +384,17 @@ export class Renderer {
           ctx.lineWidth = 1.5;
           ctx.stroke();
         }
+        // segment handles: small bars along each draggable segment
+        ctx.fillStyle = ink.handle;
+        ctx.strokeStyle = ACCENT;
+        ctx.lineWidth = 1.5;
+        for (const s of ed.segmentHandles(n)) {
+          const w = s.level ? 14 : 6, h = s.level ? 6 : 14;
+          ctx.beginPath();
+          ctx.roundRect(Math.round(s.p.x - w / 2) + 0.5, Math.round(s.p.y - h / 2) + 0.5, w - 1, h - 1, 3);
+          ctx.fill();
+          ctx.stroke();
+        }
       }
     }
 

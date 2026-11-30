@@ -1,8 +1,8 @@
 import type { Editor, Tool } from './editor';
 import { type End, type Id, type Node, type Point, type ShapeKind, isBound, isShape } from './model';
-import { type Box, type Handle, boxContains, nodeBox, normBox, offsetBox, resizeBox, shapeBox, unionBox, arrowPoints } from './geometry';
+import { type Box, type Handle, boxContains, nodeBox, normBox, offsetBox, resizeBox, shapeBox, slideSegment, tidyBends, unionBox, arrowPoints } from './geometry';
 import { gridSnap, guidesFor, smartSnap, type AlignMode } from './snap';
-import { leafIds, scaleItems, shiftEnd } from './ops';
+import { leafIds, scaleItems, shiftArrow } from './ops';
 
 type Drag =
   | { kind: 'pan'; last: Point }
@@ -11,6 +11,7 @@ type Drag =
   /** `items`: for a group, its contents as they were when the drag began; null for a single shape. */
   | { kind: 'resize'; id: Id; handle: Handle; orig: Box; items: Node[] | null }
   | { kind: 'endpoint'; id: Id; which: 'start' | 'end' }
+  | { kind: 'segment'; id: Id; index: number; level: boolean; pts: Point[]; start: Point }
   | { kind: 'arrow'; start: End; sp: Point; end: End | null; target: Id | null }
   | { kind: 'create'; shape: ShapeKind; start: Point; sp: Point; id: Id | null }
   | { kind: 'text'; p: Point; free: boolean };
@@ -37,6 +38,15 @@ export function attachInput(ed: Editor, el: HTMLElement): () => void {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
   const snapPt = (p: Point, free: boolean): Point => ({ x: ed.snapValue(p.x, free), y: ed.snapValue(p.y, free) });
+  /**
+   * Where a dragged arrow end lands: on the shape under the pointer, else on the grid.
+   * Ctrl/⌘ places it exactly at the pointer, attached to nothing.
+   */
+  const arrowEnd = (p: Point, e: PointerEvent, other?: End): { end: End; target: Id | null } => {
+    const exact = e.ctrlKey || e.metaKey;
+    const target = exact ? null : ed.hitLeaf(p, (n) => isShape(n) && !(other && isBound(other) && other.nodeId === n.id));
+    return { end: target ? { nodeId: target } : snapPt(p, e.altKey || exact), target };
+  };
 
   function setHover(id: Id | null) {
     if (ed.hover !== id) {
@@ -57,7 +67,7 @@ export function attachInput(ed: Editor, el: HTMLElement): () => void {
     }
     const h = ed.handleAt(sp);
     if (h) {
-      el.style.cursor = h.kind === 'resize' ? CURSORS[h.handle] : 'crosshair';
+      el.style.cursor = h.kind === 'resize' ? CURSORS[h.handle] : h.kind === 'segment' ? (h.level ? 'ns-resize' : 'ew-resize') : 'crosshair';
       setHover(null);
       return;
     }
@@ -101,6 +111,14 @@ export function attachInput(ed: Editor, el: HTMLElement): () => void {
         drag = { kind: 'endpoint', id: selId, which: h.which };
         return;
       }
+      if (h?.kind === 'segment') {
+        const a = store.get(selId);
+        if (a?.type !== 'arrow') return;
+        store.begin();
+        ed.interacting = true;
+        drag = { kind: 'segment', id: selId, index: h.index, level: h.level, pts: arrowPoints(store, a), start: p };
+        return;
+      }
       const hit = ed.pick(p);
       if (hit) {
         if (hit.exit) ed.scope = null;
@@ -123,8 +141,7 @@ export function attachInput(ed: Editor, el: HTMLElement): () => void {
     }
 
     if (ed.tool === 'arrow') {
-      const target = ed.hitLeaf(p, isShape);
-      const start: End = target ? { nodeId: target } : snapPt(p, e.altKey);
+      const start = arrowEnd(p, e).end;
       drag = { kind: 'arrow', start, sp, end: null, target: null };
       return;
     }
@@ -207,7 +224,8 @@ export function attachInput(ed: Editor, el: HTMLElement): () => void {
         } else ed.guides = [];
         for (const [id, n] of d.orig) {
           if (n.type === 'arrow') {
-            if (!isBound(n.start) || !isBound(n.end)) store.update(id, { start: shiftEnd(n.start, dx, dy), end: shiftEnd(n.end, dx, dy) });
+            const patch = shiftArrow(n, dx, dy);
+            if (patch) store.update(id, patch);
           } else if (isShape(n)) store.update(id, { x: n.x + dx, y: n.y + dy });
         }
         store.emit();
@@ -225,21 +243,26 @@ export function attachInput(ed: Editor, el: HTMLElement): () => void {
       case 'endpoint': {
         const a = store.get(d.id);
         if (a?.type !== 'arrow') break;
-        const other = d.which === 'start' ? a.end : a.start;
-        const target = ed.hitLeaf(p, (n) => isShape(n) && !(isBound(other) && other.nodeId === n.id));
-        const end: End = target ? { nodeId: target } : snapPt(p, e.altKey);
-        store.update(d.id, d.which === 'start' ? { start: end } : { end });
-        ed.preview = { pts: [], target };
+        const end = arrowEnd(p, e, d.which === 'start' ? a.end : a.start);
+        store.update(d.id, d.which === 'start' ? { start: end.end } : { end: end.end });
+        ed.preview = { pts: [], target: end.target };
+        store.emit();
+        break;
+      }
+
+      case 'segment': {
+        const q = d.pts[d.index];
+        const at = d.level ? q.y + p.y - d.start.y : q.x + p.x - d.start.x;
+        store.update(d.id, { bends: slideSegment(d.pts, d.index, ed.snapValue(at, e.altKey || e.ctrlKey || e.metaKey)) });
         store.emit();
         break;
       }
 
       case 'arrow': {
-        const start = d.start;
-        const target = ed.hitLeaf(p, (n) => isShape(n) && !(isBound(start) && start.nodeId === n.id));
-        d.end = target ? { nodeId: target } : snapPt(p, e.altKey);
-        d.target = target;
-        ed.preview = { pts: arrowPoints(store, { start, end: d.end, route: 'straight' }), target };
+        const end = arrowEnd(p, e, d.start);
+        d.end = end.end;
+        d.target = end.target;
+        ed.preview = { pts: arrowPoints(store, { start: d.start, end: d.end, route: 'straight' }), target: end.target };
         ed.requestOverlay();
         break;
       }
@@ -286,6 +309,17 @@ export function attachInput(ed: Editor, el: HTMLElement): () => void {
         ed.preview = null;
         store.commit();
         break;
+      case 'segment': {
+        const a = store.get(d.id);
+        if (a?.type === 'arrow') {
+          // drop corners left on a straight run; one left alone would turn differently, so keep those
+          const t = tidyBends(arrowPoints(store, a));
+          if (t.length !== 1) store.update(d.id, { bends: t.length ? t : undefined });
+        }
+        ed.interacting = false;
+        store.commit();
+        break;
+      }
       case 'arrow':
         ed.preview = null;
         if (d.end && (d.target || dist(d.sp, sp) >= 5)) ed.addArrow(d.start, d.end);

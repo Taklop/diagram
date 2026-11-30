@@ -29,6 +29,8 @@ pnpm build      # production build in dist/
 | Ctrl/⌘ Shift . / Ctrl/⌘ Shift , | Text size up / down (S, M, L, XL) |
 | Ctrl/⌘ B | Regular / bold text |
 | Ctrl/⌘ + drag a resize handle | Resize keeping the proportions (shapes and whole groups) |
+| Drag the bar on an elbow or U arrow's segment | Slide that segment to route round things; pick the route again to reset it |
+| Ctrl/⌘ + drag an arrow end | Place it exactly: no grid, no attaching to shapes |
 | Ctrl/⌘ 0, Shift+1 | 100% zoom, fit everything |
 
 Pan with Space-drag, the middle mouse button or scrolling; zoom with Ctrl/⌘ + scroll or pinch.
