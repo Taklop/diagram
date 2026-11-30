@@ -369,6 +369,22 @@ export function attachInput(ed: Editor, el: HTMLElement): () => void {
     const mod = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
 
+    // Copy-as chooser: P or Enter for PNG, S for SVG, Esc to cancel; nothing else reaches the canvas.
+    if (ed.copyPrompt) {
+      e.preventDefault();
+      const sel = ed.selection.size > 0;
+      if (e.code === 'KeyP' || e.key === 'Enter') void ed.copyImage('png', sel);
+      else if (e.code === 'KeyS') void ed.copyImage('svg', sel);
+      else if (e.key === 'Escape') ed.setCopyPrompt(false);
+      return;
+    }
+    // e.code: Alt changes the typed character on macOS
+    if (e.ctrlKey && e.altKey && e.code === 'KeyC') {
+      e.preventDefault();
+      ed.setCopyPrompt(true);
+      return;
+    }
+
     if (e.code === 'Space') {
       if (!space) {
         space = true;

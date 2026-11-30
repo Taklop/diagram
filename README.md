@@ -27,6 +27,7 @@ pnpm build      # production build in dist/
 | Arrows (Shift) | Nudge 1px (one grid step) |
 | Ctrl/⌘ Z, Shift Z, D, C, V, A | Undo, redo, duplicate, copy, paste, select all |
 | Ctrl/⌘ S | Save changes to the JSON file you imported or exported (asks for a name the first time) |
+| Ctrl Alt C | Copy the selection (or everything) to the clipboard: P or Enter for a 2× PNG, S for SVG |
 | Ctrl/⌘ Shift . / Ctrl/⌘ Shift , | Text size up / down (S, M, L, XL) |
 | Ctrl/⌘ B | Regular / bold text |
 | Ctrl/⌘ + drag a resize handle | Resize keeping the proportions (shapes and whole groups) |

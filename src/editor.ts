@@ -113,6 +113,8 @@ export interface UIState {
   scopeDepth: number;
   editing: EditRect | null;
   toast: string | null;
+  /** the Ctrl+Alt+C "copy as PNG or SVG" chooser is open */
+  copyPrompt: boolean;
   interacting: boolean;
   empty: boolean;
   saved: boolean;
@@ -167,6 +169,7 @@ export class Editor {
   editing: Id | null = null;
   interacting = false;
   toast: string | null = null;
+  copyPrompt = false;
   theme: Theme = loadTheme();
 
   bench = false;
@@ -307,6 +310,7 @@ export class Editor {
       scopeDepth: depth,
       editing: this.editing ? this.editRect() : null,
       toast: this.toast,
+      copyPrompt: this.copyPrompt,
       interacting: this.interacting,
       empty: this.store.size === 0,
       saved: this.saved,
@@ -978,11 +982,18 @@ export class Editor {
     }
   }
 
+  /** Open or close the Ctrl+Alt+C chooser that copies the selection (or everything) as PNG or SVG. */
+  setCopyPrompt(open: boolean): void {
+    this.copyPrompt = open;
+    this.notify();
+  }
+
   /**
-   * Copy everything, or only the selection, to the clipboard as a PNG image or as SVG markup.
-   * The clipboard write starts straight from the click and gets the image as a promise, as Safari requires.
+   * Copy everything, or only the selection, to the clipboard as a 2× PNG image or as SVG markup.
+   * The clipboard write starts straight from the click or key press and gets the image as a promise, as Safari requires.
    */
   async copyImage(format: 'svg' | 'png', selection = false): Promise<void> {
+    if (this.copyPrompt) this.setCopyPrompt(false);
     const only = selection ? this.targets() : undefined;
     const r = this.r;
     if (!r || !docBox(this.store, only)) return this.showToast('Nothing to copy');

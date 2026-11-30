@@ -62,6 +62,16 @@
     </div>
   {/if}
 
+  {#if ui.copyPrompt}
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="backdrop" onclick={() => editor.setCopyPrompt(false)}></div>
+    <div class="copy panel" role="dialog" aria-label="Copy as image">
+      <span>Copy {ui.selCount ? 'selection' : 'everything'} as</span>
+      <button onclick={() => editor.copyImage('png', ui.selCount > 0)}>PNG <kbd>P</kbd></button>
+      <button onclick={() => editor.copyImage('svg', ui.selCount > 0)}>SVG <kbd>S</kbd></button>
+    </div>
+  {/if}
+
   {#if ui.toast}
     <div class="toast" role="status">{ui.toast}</div>
   {/if}
@@ -134,5 +144,40 @@
     color: var(--on-ink);
     font-size: 13px;
     pointer-events: none;
+  }
+  .backdrop {
+    position: absolute;
+    inset: 0;
+  }
+  .copy {
+    position: absolute;
+    left: 50%;
+    top: 40%;
+    transform: translate(-50%, -50%);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 8px 8px 14px;
+    font-size: 13px;
+  }
+  .copy button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    padding: 0 10px 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .copy button:hover {
+    background: var(--hover);
+  }
+  .copy kbd {
+    font: inherit;
+    font-size: 11px;
+    color: var(--muted);
   }
 </style>
