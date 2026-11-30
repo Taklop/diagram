@@ -49,8 +49,13 @@
     {#if menu}
       <div class="menu panel" role="menu">
         <button role="menuitem" onclick={() => run(() => editor.exportJSON())}>JSON… <span>choose a name</span></button>
-        <button role="menuitem" onclick={() => run(() => editor.exportSVG())}>SVG</button>
-        <button role="menuitem" onclick={() => run(() => editor.exportPNG())}>PNG <span>2×</span></button>
+        <button role="menuitem" onclick={() => run(() => editor.exportSVG())}>SVG <span>everything</span></button>
+        <button role="menuitem" onclick={() => run(() => editor.exportPNG())}>PNG <span>everything, 2×</span></button>
+        {#if ui.selCount}
+          <div class="sep"></div>
+          <button role="menuitem" onclick={() => run(() => editor.exportSVG(true))}>SVG <span>selection</span></button>
+          <button role="menuitem" onclick={() => run(() => editor.exportPNG(true))}>PNG <span>selection, 2×</span></button>
+        {/if}
       </div>
     {/if}
   </div>
@@ -117,6 +122,11 @@
     border-color: var(--accent);
     background: var(--accent);
     color: #fff;
+  }
+  .sep {
+    height: 1px;
+    margin: 4px 6px;
+    background: var(--line);
   }
   .export {
     position: relative;

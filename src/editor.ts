@@ -945,16 +945,23 @@ export class Editor {
     return this.file?.name.replace(/\.json$/i, '') || 'diagram';
   }
 
-  exportSVG(): void {
+  /** Leaves to export: the selection's, or undefined for everything. */
+  private exported(selection: boolean): { only?: ReadonlySet<Id>; name: string } {
+    return selection ? { only: this.targets(), name: `${this.baseName}-selection` } : { name: this.baseName };
+  }
+
+  exportSVG(selection = false): void {
     const r = this.r;
-    const svg = r && toSVG(this.store, (t, f, w) => r.wrap(t, f, w), this.theme);
-    if (svg) download(svg, `${this.baseName}.svg`, 'image/svg+xml');
+    const { only, name } = this.exported(selection);
+    const svg = r && toSVG(this.store, (t, f, w) => r.wrap(t, f, w), this.theme, only);
+    if (svg) download(svg, `${name}.svg`, 'image/svg+xml');
     else this.showToast('Nothing to export');
   }
 
-  async exportPNG(): Promise<void> {
-    const blob = await this.r?.toPNG(2);
-    if (blob) download(blob, `${this.baseName}.png`, 'image/png');
+  async exportPNG(selection = false): Promise<void> {
+    const { only, name } = this.exported(selection);
+    const blob = await this.r?.toPNG(2, only);
+    if (blob) download(blob, `${name}.png`, 'image/png');
     else this.showToast('Nothing to export');
   }
 }

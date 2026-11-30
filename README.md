@@ -40,6 +40,8 @@ Text is Roboto. The selection toolbar sets the text size (S, M, L, XL), regular 
 
 Export ▸ JSON asks for a file name. After importing or exporting a JSON file, the top bar shows its name, and a Save changes button appears whenever the diagram differs from what's in the file. In Chrome and Edge it writes straight back to that file; other browsers can't write to files, so it downloads the file again under the same name. Dropping a JSON file on the canvas imports it too.
 
+Export ▸ SVG / PNG saves everything; with something selected, the menu also offers SVG and PNG of just the selection (cropped to it, named `…-selection`).
+
 ## How it's built
 
 - `src/model.ts`: items and the store. Every edit replaces the item object, so undo keeps the old one. Each item has a `parentId` and an `order` among its siblings, so ordering works inside a group and for the group as a whole.

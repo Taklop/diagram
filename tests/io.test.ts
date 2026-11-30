@@ -49,6 +49,18 @@ describe('SVG', () => {
     expect(svg).toContain('>a</tspan>');
   });
 
+  it('draws only the chosen items, sized to them', () => {
+    const s = storeOf(['a', 'b']);
+    s.transact(() => s.put(arrow('x', 'a', 'b', 2)));
+    const all = toSVG(s, wrap)!;
+    const one = toSVG(s, wrap, 'light', new Set(['b']))!;
+    expect(one.match(/<path/g)).toHaveLength(1);
+    expect(one).toContain('>b</tspan>');
+    expect(one).not.toContain('>a</tspan>');
+    const width = (svg: string) => Number(/width="([\d.]+)"/.exec(svg)![1]);
+    expect(width(one)).toBeLessThan(width(all));
+  });
+
   it('returns null for an empty document', () => {
     expect(toSVG(new Store(), wrap)).toBeNull();
   });

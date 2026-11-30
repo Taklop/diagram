@@ -1,4 +1,4 @@
-import type { Corner, Corners, End, Node, ShapeKind, Side, Store, Style, TextSize } from './model';
+import type { Corner, Corners, End, Id, Node, ShapeKind, Side, Store, Style, TextSize } from './model';
 import { CORNERS, TEXT_SIZES, isShape } from './model';
 import {
   type Box,
@@ -242,10 +242,10 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 const fontAttrs = (f: Font) =>
   `font-weight="${f.weight}" font-size="${f.size}"` + (f.family === MONO ? ` font-family="${esc(MONO)}"` : '');
 
-/** Bounds of everything, including the label under a person. */
-export function docBox(store: Store): Box | null {
+/** Bounds of what's drawn (everything, or only the items in `only`), including the label under a person. */
+export function docBox(store: Store, only?: ReadonlySet<Id>): Box | null {
   let box: Box | null = null;
-  for (const id of store.drawOrder().list) {
+  for (const id of drawList(store, only)) {
     const b = nodeBox(store, id);
     const n = store.get(id);
     if (b && n?.type === 'person') b.maxY += 30;
@@ -254,18 +254,24 @@ export function docBox(store: Store): Box | null {
   return box;
 }
 
-/** The document as SVG, in the colours of the given theme. */
-export function toSVG(store: Store, wrap: Wrap, theme: Theme = 'light'): string | null {
+/** Draw order of everything, or of the items in `only`. */
+export function drawList(store: Store, only?: ReadonlySet<Id>): readonly Id[] {
+  const list = store.drawOrder().list;
+  return only ? list.filter((id) => only.has(id)) : list;
+}
+
+/** The document (or only the items in `only`) as SVG, in the colours of the given theme. */
+export function toSVG(store: Store, wrap: Wrap, theme: Theme = 'light', only?: ReadonlySet<Id>): string | null {
   const ink = INK[theme];
   const color = (c: string) => esc(themeColor(c, theme));
-  const box = docBox(store);
+  const box = docBox(store, only);
   if (!box) return null;
   const pad = 24;
   const x0 = box.minX - pad, y0 = box.minY - pad;
   const w = r1(box.maxX - box.minX + pad * 2), h = r1(box.maxY - box.minY + pad * 2);
   const out: string[] = [];
 
-  for (const id of store.drawOrder().list) {
+  for (const id of drawList(store, only)) {
     const n = store.get(id)!;
     if (n.type === 'arrow') {
       const pts = arrowPoints(store, n);

@@ -18,7 +18,7 @@ import {
   outlinePath,
   polylineMid,
 } from './geometry';
-import { docBox } from './io';
+import { docBox, drawList } from './io';
 import { INK, type Ink, type Theme, themeColor } from './theme';
 
 /**
@@ -475,9 +475,10 @@ export class Renderer {
 
   // ---- export -------------------------------------------------------------
 
-  async toPNG(scale = 2): Promise<Blob | null> {
+  /** PNG of everything, or only of the items in `only`. */
+  async toPNG(scale = 2, only?: ReadonlySet<Id>): Promise<Blob | null> {
     const store = this.ed.store;
-    const box = docBox(store);
+    const box = docBox(store, only);
     if (!box) return null;
     const pad = 24;
     const w = box.maxX - box.minX + pad * 2, h = box.maxY - box.minY + pad * 2;
@@ -490,7 +491,7 @@ export class Renderer {
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     const xf = { k: scale, ox: (pad - box.minX) * scale, oy: (pad - box.minY) * scale };
-    this.drawNodes(ctx, store.drawOrder().list, xf, 1, bg);
+    this.drawNodes(ctx, drawList(store, only), xf, 1, bg);
     return new Promise((res) => canvas.toBlob(res, 'image/png'));
   }
 }
