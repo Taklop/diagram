@@ -3,7 +3,7 @@
  * `store.transact()` so they become one undo step.
  */
 import { type ArrowNode, type End, type Id, type Node, type Store, isBound } from './model';
-import { arrowPoints } from './geometry';
+import { type Box, arrowPoints } from './geometry';
 
 export const newId = (): Id => crypto.randomUUID();
 
@@ -33,6 +33,23 @@ export function translate(store: Store, ids: Iterable<Id>, dx: number, dy: numbe
     } else if (n.type !== 'group') {
       store.update(id, { x: n.x + dx, y: n.y + dy });
     }
+  }
+}
+
+/**
+ * Scale items, as they were in `orig`, from box `from` to box `to`. Text items keep their size
+ * (it comes from their text) and only move; arrow ends attached to shapes follow those shapes.
+ */
+export function scaleItems(store: Store, orig: readonly Node[], from: Box, to: Box): void {
+  const sx = (to.maxX - to.minX) / Math.max(from.maxX - from.minX, 1e-9);
+  const sy = (to.maxY - to.minY) / Math.max(from.maxY - from.minY, 1e-9);
+  const mx = (x: number) => to.minX + (x - from.minX) * sx;
+  const my = (y: number) => to.minY + (y - from.minY) * sy;
+  const end = (e: End): End => (isBound(e) ? e : { x: mx(e.x), y: my(e.y) });
+  for (const n of orig) {
+    if (n.type === 'arrow') store.update(n.id, { start: end(n.start), end: end(n.end) });
+    else if (n.type === 'text') store.update(n.id, { x: mx(n.x + n.w / 2) - n.w / 2, y: my(n.y + n.h / 2) - n.h / 2 });
+    else if (n.type !== 'group') store.update(n.id, { x: mx(n.x), y: my(n.y), w: n.w * sx, h: n.h * sy });
   }
 }
 

@@ -361,7 +361,7 @@ export class Renderer {
 
     if (ed.selection.size === 1 && !ed.editing) {
       const n = store.get([...ed.selection][0]);
-      if (isShape(n)) {
+      if (isShape(n) || n?.type === 'group') {
         const b = ed.screenBox(nodeBox(store, n.id)!);
         for (const h of HANDLES) {
           const p = handlePoint(b, h);

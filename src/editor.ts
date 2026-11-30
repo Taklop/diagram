@@ -390,7 +390,7 @@ export class Editor {
     if (this.selection.size !== 1 || this.editing) return null;
     const n = this.store.get([...this.selection][0]);
     const near = (p: Point) => Math.abs(p.x - sp.x) <= 6 && Math.abs(p.y - sp.y) <= 6;
-    if (isShape(n)) {
+    if (isShape(n) || n?.type === 'group') {
       const b = this.screenBox(nodeBox(this.store, n.id)!);
       for (const h of HANDLES) if (near(handlePoint(b, h))) return { kind: 'resize', handle: h };
     } else if (n?.type === 'arrow') {

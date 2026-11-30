@@ -28,7 +28,7 @@ pnpm build      # production build in dist/
 | Ctrl/⌘ Z, Shift Z, D, C, V, A | Undo, redo, duplicate, copy, paste, select all |
 | Ctrl/⌘ Shift . / Ctrl/⌘ Shift , | Text size up / down (S, M, L, XL) |
 | Ctrl/⌘ B | Regular / bold text |
-| Ctrl/⌘ + drag a resize handle | Resize keeping the shape's proportions |
+| Ctrl/⌘ + drag a resize handle | Resize keeping the proportions (shapes and whole groups) |
 | Ctrl/⌘ 0, Shift+1 | 100% zoom, fit everything |
 
 Pan with Space-drag, the middle mouse button or scrolling; zoom with Ctrl/⌘ + scroll or pinch.

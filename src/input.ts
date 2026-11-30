@@ -2,13 +2,14 @@ import type { Editor, Tool } from './editor';
 import { type End, type Id, type Node, type Point, type ShapeKind, isBound, isShape } from './model';
 import { type Box, type Handle, boxContains, nodeBox, normBox, offsetBox, resizeBox, shapeBox, unionBox, arrowPoints } from './geometry';
 import { gridSnap, guidesFor, smartSnap, type AlignMode } from './snap';
-import { leafIds, shiftEnd } from './ops';
+import { leafIds, scaleItems, shiftEnd } from './ops';
 
 type Drag =
   | { kind: 'pan'; last: Point }
   | { kind: 'marquee'; start: Point; base: Set<Id>; boxes: Map<Id, Box | null> }
   | { kind: 'move'; start: Point; sp: Point; started: boolean; orig: Map<Id, Node>; box: Box | null; others: Box[]; clicked: Id; shift: boolean }
-  | { kind: 'resize'; id: Id; handle: Handle; orig: Box }
+  /** `items`: for a group, its contents as they were when the drag began; null for a single shape. */
+  | { kind: 'resize'; id: Id; handle: Handle; orig: Box; items: Node[] | null }
   | { kind: 'endpoint'; id: Id; which: 'start' | 'end' }
   | { kind: 'arrow'; start: End; sp: Point; end: End | null; target: Id | null }
   | { kind: 'create'; shape: ShapeKind; start: Point; sp: Point; id: Id | null }
@@ -85,10 +86,12 @@ export function attachInput(ed: Editor, el: HTMLElement): () => void {
       const selId = [...ed.selection][0];
       if (h?.kind === 'resize') {
         const n = store.get(selId);
-        if (isShape(n)) {
+        const box = nodeBox(store, selId);
+        if (box && (isShape(n) || n?.type === 'group')) {
           store.begin();
           ed.interacting = true;
-          drag = { kind: 'resize', id: selId, handle: h.handle, orig: shapeBox(n) };
+          const items = isShape(n) ? null : [...leafIds(store, [selId])].map((id) => store.get(id)!);
+          drag = { kind: 'resize', id: selId, handle: h.handle, orig: box, items };
         }
         return;
       }
@@ -213,7 +216,8 @@ export function attachInput(ed: Editor, el: HTMLElement): () => void {
 
       case 'resize': {
         const b = resizeBox(d.orig, d.handle, snapPt(p, e.altKey), 10, e.ctrlKey || e.metaKey);
-        store.update(d.id, { x: b.minX, y: b.minY, w: b.maxX - b.minX, h: b.maxY - b.minY });
+        if (d.items) scaleItems(store, d.items, d.orig, b);
+        else store.update(d.id, { x: b.minX, y: b.minY, w: b.maxX - b.minX, h: b.maxY - b.minY });
         store.emit();
         break;
       }

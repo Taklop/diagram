@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { collect, deleteItems, groupItems, insertNodes, reorder, translate, ungroup } from '../src/ops';
+import { collect, deleteItems, groupItems, insertNodes, reorder, scaleItems, translate, ungroup } from '../src/ops';
 import { arrow, storeOf } from './helpers';
-import type { ShapeNode } from '../src/model';
+import { DEFAULT_STYLE, type ShapeNode } from '../src/model';
 
 describe('reorder at one level', () => {
   it('moves an item one step forward and back', () => {
@@ -146,5 +146,18 @@ describe('delete and copy', () => {
     expect(copyA.x).toBe(20);
     const copyArrow = kids.map((id) => s.get(id)).find((n) => n?.type === 'arrow');
     expect(copyArrow && copyArrow.type === 'arrow' && 'nodeId' in copyArrow.start && kids.includes(copyArrow.start.nodeId)).toBe(true);
+  });
+});
+
+describe('scaling a group', () => {
+  it('scales shapes and free arrow ends, moves text without resizing it', () => {
+    const s = storeOf(['a', 'b']); // a at 0,0 and b at 200,0, both 100x50
+    s.put({ id: 't', type: 'text', parentId: null, order: 2, x: 140, y: 10, w: 20, h: 10, label: 't', style: DEFAULT_STYLE });
+    s.put({ ...arrow('f', 'a', 'b', 3), end: { x: 300, y: 50 } });
+    const orig = ['a', 'b', 't', 'f'].map((id) => s.get(id)!);
+    scaleItems(s, orig, { minX: 0, minY: 0, maxX: 300, maxY: 50 }, { minX: 0, minY: 0, maxX: 600, maxY: 100 });
+    expect(s.get('b')).toMatchObject({ x: 400, y: 0, w: 200, h: 100 });
+    expect(s.get('t')).toMatchObject({ x: 290, y: 25, w: 20, h: 10 });
+    expect(s.get('f')).toMatchObject({ start: { nodeId: 'a' }, end: { x: 600, y: 100 } });
   });
 });
