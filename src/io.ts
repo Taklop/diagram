@@ -11,6 +11,7 @@ import {
   labelTop,
   labelWidth,
   nodeBox,
+  foldPath,
   outlinePath,
   polylineMid,
   unionBox,
@@ -216,6 +217,7 @@ export function toSVG(store: Store, wrap: Wrap, theme: Theme = 'light'): string 
         const dash = n.style.dash ? ' stroke-dasharray="6 4"' : '';
         const fill = n.style.hollow ? 'none' : color(n.style.fill);
         out.push(`<path transform="translate(${r1(n.x)} ${r1(n.y)})" d="${outlinePath(n.type, n.w, n.h, n.style.corners)}" fill="${fill}" stroke="${color(n.style.stroke)}" stroke-width="1.5"${dash}/>`);
+        if (n.type === 'document') out.push(`<path transform="translate(${r1(n.x)} ${r1(n.y)})" d="${foldPath(n.w, n.h)}" fill="${color(n.style.stroke)}" fill-opacity="0.15"/>`);
       }
       if (n.label) {
         const isText = n.type === 'text';

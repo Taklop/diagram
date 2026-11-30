@@ -13,6 +13,7 @@ import {
   labelTop,
   labelWidth,
   nodeBox,
+  foldPath,
   outlinePath,
   polylineMid,
 } from './geometry';
@@ -159,12 +160,13 @@ export class Renderer {
     return lines;
   }
 
-  private path(kind: ShapeKind, w: number, h: number, corners?: Corners): Path2D {
+  /** Cached outline of a shape, or of a document's folded flap. */
+  private path(kind: ShapeKind | 'fold', w: number, h: number, corners?: Corners): Path2D {
     const key = kind + w + ',' + h + (corners?.join('') ?? '');
     let p = this.paths.get(key);
     if (!p) {
       if (this.paths.size > 2000) this.paths.clear();
-      p = new Path2D(outlinePath(kind, w, h, corners));
+      p = new Path2D(kind === 'fold' ? foldPath(w, h) : outlinePath(kind, w, h, corners));
       this.paths.set(key, p);
     }
     return p;
@@ -235,6 +237,12 @@ export class Renderer {
       if (!s.style.hollow) {
         pen.fill(themeColor(s.style.fill, theme));
         ctx.fill(p);
+      }
+      if (s.type === 'document') {
+        pen.fill(themeColor(s.style.stroke, theme));
+        ctx.globalAlpha = 0.15;
+        ctx.fill(this.path('fold', s.w, s.h));
+        ctx.globalAlpha = 1;
       }
       pen.stroke(themeColor(s.style.stroke, theme));
       if (s.style.dash) ctx.setLineDash([6, 4]);

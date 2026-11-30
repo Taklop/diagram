@@ -146,12 +146,27 @@ export function outlinePath(kind: ShapeKind, w: number, h: number, corners?: Cor
     }
     case 'document': {
       // page with the top-right corner folded over
-      const f = r2(Math.min(16, w / 3, h / 3));
+      const f = foldOf(w, h);
       return `M0 0H${r2(w - f)}L${w} ${f}V${h}H0Z` + `M${r2(w - f)} 0V${f}H${w}`;
     }
     case 'text':
       return '';
   }
+}
+
+/**
+ * Size of a document's folded corner: grows with the page, but slower (with size^0.6),
+ * so big pages don't get a huge fold. 28px on the default 80×100 page.
+ */
+const foldOf = (w: number, h: number) => {
+  const m = Math.min(w, h);
+  return r2(Math.min(2 * m ** 0.6, m * 0.4));
+};
+
+/** The folded-over flap of a document, shaded so it reads as a page. */
+export function foldPath(w: number, h: number): string {
+  const f = foldOf(w, h);
+  return `M${r2(w - f)} 0V${f}H${w}Z`;
 }
 
 // ---- labels ---------------------------------------------------------------

@@ -79,7 +79,7 @@ export const DEFAULT_SIZE: Record<ShapeKind, [number, number]> = {
   ellipse: [160, 80],
   person: [60, 80],
   cylinder: [120, 100],
-  document: [120, 60],
+  document: [80, 100],
   text: [20, 21],
 };
 
