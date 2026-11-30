@@ -19,7 +19,7 @@ pnpm build      # production build in dist/
 | Enter / double-click | Edit label, or go inside a group. While typing, the toolbar's size, bold, mono and colour apply to the whole label and you keep typing |
 | Esc | Leave the group / clear selection |
 | Tab / Shift+Tab | Next / previous item |
-| Ctrl/⌘ G, Ctrl/⌘ Shift G | Group, ungroup (Export ▸ Ungroup all removes every group, nested ones too) |
+| Ctrl/⌘ G, Ctrl/⌘ Shift G | Group, ungroup (with several groups or groups inside groups selected, the toolbar's Ungroup all frees everything) |
 | ] / [ | Forward / backward within the current level |
 | Shift+] / Shift+[ | Front / back of the current level |
 | Alt+A C D / W M S | Align left, centre, right / top, middle, bottom |

@@ -51,8 +51,6 @@
         <button role="menuitem" onclick={() => run(() => editor.exportJSON())}>JSON… <span>choose a name</span></button>
         <button role="menuitem" onclick={() => run(() => editor.exportSVG())}>SVG</button>
         <button role="menuitem" onclick={() => run(() => editor.exportPNG())}>PNG <span>2×</span></button>
-        <div class="sep"></div>
-        <button role="menuitem" onclick={() => run(() => editor.ungroupAll())}>Ungroup all <span>every level</span></button>
       </div>
     {/if}
   </div>
@@ -119,11 +117,6 @@
     border-color: var(--accent);
     background: var(--accent);
     color: #fff;
-  }
-  .sep {
-    height: 1px;
-    margin: 4px 6px;
-    background: var(--line);
   }
   .export {
     position: relative;

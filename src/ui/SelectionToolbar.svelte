@@ -98,6 +98,9 @@
     {#if ui.hasGroup}
       <button class="text" title="Ungroup ({MOD}Shift+G)" onclick={() => editor.ungroupSelection()}>Ungroup</button>
     {/if}
+    {#if ui.deepGroups}
+      <button class="text" title="Ungroup every group in the selection, nested ones too" onclick={() => editor.ungroupAll()}>Ungroup all</button>
+    {/if}
     {#if ui.arrow}
       <div class="sep"></div>
       {#each routes as r (r.route)}
@@ -109,7 +112,9 @@
         {/each}
       {/if}
     {/if}
-    <button aria-label="Dashed line" title="Dashed line" onclick={() => editor.toggleDash()}><Icon name="dash" size={18} /></button>
+    {#if ui.styles}
+      <button aria-label="Dashed line" title="Dashed line" onclick={() => editor.toggleDash()}><Icon name="dash" size={18} /></button>
+    {/if}
     {#if ui.hollow !== null}
       <button class:on={ui.hollow} aria-pressed={ui.hollow} aria-label="Outline only" title="Outline only (no fill)" onclick={() => editor.toggleHollow()}><span class="swatch hollow"></span></button>
     {/if}
@@ -142,12 +147,14 @@
       <button class="text mono" class:on={ui.text.mono} aria-pressed={ui.text.mono} title="Roboto Mono" onclick={() => editor.toggleText('mono')}>Mono</button>
     {/if}
 
-    <div class="sep"></div>
-    {#each PALETTE as s (s.stroke)}
-      <button aria-label="Colour {s.stroke}" title="Colour" onclick={() => editor.setStyle(s)}>
-        <span class="swatch" style:background={themeColor(s.fill, ui.theme)} style:border-color={themeColor(s.stroke, ui.theme)}></span>
-      </button>
-    {/each}
+    {#if ui.styles}
+      <div class="sep"></div>
+      {#each PALETTE as s (s.stroke)}
+        <button aria-label="Colour {s.stroke}" title="Colour" onclick={() => editor.setStyle(s)}>
+          <span class="swatch" style:background={themeColor(s.fill, ui.theme)} style:border-color={themeColor(s.stroke, ui.theme)}></span>
+        </button>
+      {/each}
+    {/if}
   </div>
 {/if}
 

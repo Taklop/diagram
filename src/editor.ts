@@ -102,6 +102,10 @@ export interface UIState {
   interacting: boolean;
   empty: boolean;
   saved: boolean;
+  /** the selection holds several groups, or groups inside groups: offer Ungroup all */
+  deepGroups: boolean;
+  /** show the text, colour, line and corner tools (hidden for big mixed selections) */
+  styles: boolean;
   /** name of the linked file, and whether the diagram has changed since it was last saved there */
   fileName: string | null;
   fileDirty: boolean;
@@ -239,7 +243,15 @@ export class Editor {
     let hollow: boolean | null = null;
     let corners: UIState['corners'] = null;
     let arrow: UIState['arrow'] = null;
-    for (const id of this.targets()) {
+    const targets = this.targets();
+    const kinds = new Set<string>();
+    for (const id of targets) {
+      const t = this.store.get(id)?.type;
+      if (t && t !== 'group') kinds.add(t === 'text' || t === 'arrow' ? t : 'shape');
+    }
+    // More than 3 items of different kinds (text, arrows, shapes): only arranging tools, so the bar stays short.
+    const styles = !!this.editing || targets.size <= 3 || kinds.size <= 1;
+    for (const id of styles ? targets : []) {
       const n = this.store.get(id);
       if (!n || n.type === 'group') continue;
       const size = textSizeOf(n), bold = !!n.style.bold, mono = !!n.style.mono;
@@ -276,6 +288,8 @@ export class Editor {
       selCount: this.selection.size,
       selBox: sb ? this.screenBox(sb) : null,
       hasGroup,
+      deepGroups: this.groupsInSelection().length >= 2,
+      styles,
       scopeDepth: depth,
       editing: this.editing ? this.editRect() : null,
       toast: this.toast,
@@ -549,14 +563,24 @@ export class Editor {
     if (kids.length) this.setSelection(kids);
   }
 
-  /** Remove every group, nested ones included, leaving everything loose on the canvas. */
+  /** Every group in the selection, the ones nested inside selected groups included. */
+  private groupsInSelection(): Id[] {
+    const out: Id[] = [];
+    const walk = (id: Id) => {
+      if (this.store.get(id)?.type !== 'group') return;
+      out.push(id);
+      for (const c of this.store.childIds(id)) walk(c);
+    };
+    for (const id of this.selection) walk(id);
+    return out;
+  }
+
+  /** Remove every group in the selection, nested ones included, keeping the freed items selected. */
   ungroupAll(): void {
-    const groups = [...this.store.values()].filter((n) => n.type === 'group').map((n) => n.id);
-    if (!groups.length) return this.showToast('There are no groups');
-    this.stopEditing();
-    this.scope = null;
-    this.selection.clear();
-    this.store.transact(() => ops.ungroup(this.store, groups));
+    const groups = this.groupsInSelection();
+    if (!groups.length) return;
+    const kids = this.store.transact(() => ops.ungroup(this.store, groups));
+    this.setSelection(kids.filter((id) => this.store.get(id)));
     this.showToast(`Ungrouped ${groups.length} group${groups.length === 1 ? '' : 's'}`);
   }
 
