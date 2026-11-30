@@ -1,22 +1,22 @@
 <script lang="ts">
-  import type { Editor, UIState } from '../editor';
+  import { MOD, type Editor, type UIState } from '../editor';
   import Icon from './Icon.svelte';
-  import { pickFile } from '../io';
 
   let { editor, ui }: { editor: Editor; ui: UIState } = $props();
   let menu = $state(false);
 
-  async function importFile() {
-    const f = await pickFile('.json,application/json');
-    if (f) editor.importText(await f.text());
+  function run(action: () => void) {
+    menu = false;
+    action();
   }
 
-  function exportAs(kind: 'json' | 'svg' | 'png') {
-    menu = false;
-    if (kind === 'json') editor.exportJSON();
-    else if (kind === 'svg') editor.exportSVG();
-    else editor.exportPNG();
-  }
+  const status = $derived(
+    ui.frameMs !== null
+      ? 'Bench mode · not saved'
+      : ui.fileName
+        ? ui.fileDirty ? 'Unsaved changes' : 'Saved to file'
+        : ui.saved ? 'Saved in browser' : 'Saving…',
+  );
 </script>
 
 <div class="file panel">
@@ -27,8 +27,8 @@
       <path d="M11 7h6v6" />
     </svg>
   </div>
-  <span class="name">Diagram</span>
-  <span class="status">{ui.frameMs !== null ? 'Bench mode · not saved' : ui.saved ? 'Saved in browser' : 'Saving…'}</span>
+  <span class="name">{ui.fileName ?? 'Diagram'}</span>
+  <span class="status">{status}</span>
 </div>
 
 <div class="actions">
@@ -40,14 +40,19 @@
   >
     <Icon name={ui.theme === 'dark' ? 'sun' : 'moon'} size={18} />
   </button>
-  <button class="btn" onclick={importFile}>Import</button>
+  <button class="btn" title="Open a diagram file; Save changes then writes back to it" onclick={() => editor.openFile()}>Import</button>
+  {#if ui.fileDirty}
+    <button class="btn save" title="Save to {ui.fileName} ({MOD}S)" onclick={() => editor.saveFile()}>Save changes</button>
+  {/if}
   <div class="export">
     <button class="btn primary" aria-expanded={menu} onclick={() => (menu = !menu)}>Export</button>
     {#if menu}
       <div class="menu panel" role="menu">
-        <button role="menuitem" onclick={() => exportAs('json')}>JSON <span>re-importable</span></button>
-        <button role="menuitem" onclick={() => exportAs('svg')}>SVG</button>
-        <button role="menuitem" onclick={() => exportAs('png')}>PNG <span>2×</span></button>
+        <button role="menuitem" onclick={() => run(() => editor.exportJSON())}>JSON… <span>choose a name</span></button>
+        <button role="menuitem" onclick={() => run(() => editor.exportSVG())}>SVG</button>
+        <button role="menuitem" onclick={() => run(() => editor.exportPNG())}>PNG <span>2×</span></button>
+        <div class="sep"></div>
+        <button role="menuitem" onclick={() => run(() => editor.ungroupAll())}>Ungroup all <span>every level</span></button>
       </div>
     {/if}
   </div>
@@ -109,6 +114,16 @@
     border-color: var(--ink);
     background: var(--ink);
     color: var(--on-ink);
+  }
+  .btn.save {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
+  }
+  .sep {
+    height: 1px;
+    margin: 4px 6px;
+    background: var(--line);
   }
   .export {
     position: relative;

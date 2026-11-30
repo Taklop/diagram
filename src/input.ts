@@ -385,6 +385,7 @@ export function attachInput(ed: Editor, el: HTMLElement): () => void {
         case 'y': ed.redo(); break;
         case 'g': if (e.shiftKey) ed.ungroupSelection(); else ed.groupSelection(); break;
         case 'd': ed.duplicate(); break;
+        case 's': void ed.saveFile(); break;
         case 'a': ed.selectAll(); break;
         case 'b': ed.toggleText('bold'); break;
         case '>': case '.': ed.stepTextSize(1); break;
@@ -467,7 +468,7 @@ export function attachInput(ed: Editor, el: HTMLElement): () => void {
   async function onDrop(e: DragEvent) {
     e.preventDefault();
     const f = e.dataTransfer?.files?.[0];
-    if (f) ed.importText(await f.text());
+    if (f) ed.importText(await f.text(), { name: f.name, handle: null });
   }
 
   el.addEventListener('pointerdown', onDown);

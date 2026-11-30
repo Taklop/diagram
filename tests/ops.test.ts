@@ -161,3 +161,14 @@ describe('scaling a group', () => {
     expect(s.get('f')).toMatchObject({ start: { nodeId: 'a' }, end: { x: 600, y: 100 } });
   });
 });
+
+describe('ungrouping every group', () => {
+  it('frees items from nested groups whichever group goes first', () => {
+    const s = storeOf();
+    const inner = s.transact(() => groupItems(s, ['a', 'b']))!;
+    const outer = s.transact(() => groupItems(s, [inner, 'c']))!;
+    s.transact(() => ungroup(s, [inner, outer]));
+    expect([...s.values()].some((n) => n.type === 'group')).toBe(false);
+    expect(s.childIds(null)).toEqual(['a', 'b', 'c', 'd']);
+  });
+});

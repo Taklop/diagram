@@ -40,7 +40,7 @@ import {
 } from './geometry';
 import * as ops from './ops';
 import { type AlignMode, type Guide, alignDeltas, distributeDeltas, gridSnap } from './snap';
-import { download, loadLocal, parseDoc, saveLocal, serialize, toSVG } from './io';
+import { type DiagramFile, download, loadLocal, openFile, parseDoc, saveFileAs, saveLocal, serialize, toSVG, writeFile } from './io';
 import { benchNodes } from './bench';
 import type { Renderer } from './render';
 import { INK, type Theme, loadTheme, saveTheme, themeColor } from './theme';
@@ -102,6 +102,9 @@ export interface UIState {
   interacting: boolean;
   empty: boolean;
   saved: boolean;
+  /** name of the linked file, and whether the diagram has changed since it was last saved there */
+  fileName: string | null;
+  fileDirty: boolean;
   frameMs: number | null;
   theme: Theme;
   /** Text settings shared by everything selected; size is null when they differ. */
@@ -155,6 +158,10 @@ export class Editor {
   private uiListeners = new Set<(s: UIState) => void>();
   private toastTimer = 0;
   private saveTimer = 0;
+  /** The file last imported or exported, and its text as last read or written. */
+  private file: DiagramFile | null = null;
+  private fileText = '';
+  private fileDirty = false;
   private pasteCount = 0;
   private lastPaste = '';
 
@@ -275,6 +282,8 @@ export class Editor {
       interacting: this.interacting,
       empty: this.store.size === 0,
       saved: this.saved,
+      fileName: this.file?.name ?? null,
+      fileDirty: this.fileDirty,
       frameMs: this.bench ? this.frameMs : null,
       theme: this.theme,
       text,
@@ -299,8 +308,10 @@ export class Editor {
     this.saved = false;
     clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => {
-      this.saved = saveLocal(serialize(this.store));
+      const json = serialize(this.store);
+      this.saved = saveLocal(json);
       if (!this.saved) this.showToast('Could not save in the browser (storage full?)');
+      this.fileDirty = !!this.file && json !== this.fileText;
       this.notify();
     }, 400);
   }
@@ -536,6 +547,17 @@ export class Editor {
   ungroupSelection(): void {
     const kids = this.store.transact(() => ops.ungroup(this.store, this.selection));
     if (kids.length) this.setSelection(kids);
+  }
+
+  /** Remove every group, nested ones included, leaving everything loose on the canvas. */
+  ungroupAll(): void {
+    const groups = [...this.store.values()].filter((n) => n.type === 'group').map((n) => n.id);
+    if (!groups.length) return this.showToast('There are no groups');
+    this.stopEditing();
+    this.scope = null;
+    this.selection.clear();
+    this.store.transact(() => ops.ungroup(this.store, groups));
+    this.showToast(`Ungrouped ${groups.length} group${groups.length === 1 ? '' : 's'}`);
   }
 
   reorder(dir: ops.ReorderDir): void {
@@ -835,7 +857,8 @@ export class Editor {
 
   // ---- files --------------------------------------------------------------
 
-  importText(text: string): void {
+  /** Load a diagram; `file` is where it came from, so changes can be saved back to it. */
+  importText(text: string, file: DiagramFile | null = null): void {
     try {
       const nodes = parseDoc(text);
       this.stopEditing();
@@ -843,27 +866,71 @@ export class Editor {
       this.selection.clear();
       this.bench = false;
       this.store.load(nodes);
+      this.linkFile(file);
       this.zoomToFit();
-      this.showToast(`Imported ${nodes.length} items`);
+      this.showToast(`Opened ${file?.name ?? 'diagram'} (${nodes.length} items)`);
     } catch (e) {
       this.showToast(`Could not import: ${(e as Error).message}`);
     }
   }
 
-  exportJSON(): void {
-    download(serialize(this.store), 'diagram.json', 'application/json');
+  async openFile(): Promise<void> {
+    try {
+      const r = await openFile();
+      if (r) this.importText(r.text, r.file);
+    } catch (e) {
+      this.showToast(`Could not open: ${(e as Error).message}`);
+    }
+  }
+
+  /** Save as a JSON file, asking for its name. */
+  async exportJSON(): Promise<void> {
+    try {
+      const text = serialize(this.store);
+      const file = await saveFileAs(text, this.file?.name ?? 'diagram.json');
+      if (!file) return;
+      this.linkFile(file, text);
+      this.showToast(`Saved ${file.name}`);
+    } catch (e) {
+      this.showToast(`Could not save: ${(e as Error).message}`);
+    }
+  }
+
+  /** Write changes back to the file last imported or exported (Ctrl/⌘ S); asks for a name if there isn't one. */
+  async saveFile(): Promise<void> {
+    if (!this.file) return this.exportJSON();
+    try {
+      const text = serialize(this.store);
+      await writeFile(this.file, text);
+      this.linkFile(this.file, text);
+      this.showToast(`Saved ${this.file.name}`);
+    } catch (e) {
+      this.showToast(`Could not save: ${(e as Error).message}`);
+    }
+  }
+
+  private linkFile(file: DiagramFile | null, text = serialize(this.store)): void {
+    this.file = file;
+    this.fileText = text;
+    this.fileDirty = false;
+    this.notify();
+  }
+
+  /** Name for exported images: the diagram file's name without `.json`. */
+  private get baseName(): string {
+    return this.file?.name.replace(/\.json$/i, '') || 'diagram';
   }
 
   exportSVG(): void {
     const r = this.r;
     const svg = r && toSVG(this.store, (t, f, w) => r.wrap(t, f, w), this.theme);
-    if (svg) download(svg, 'diagram.svg', 'image/svg+xml');
+    if (svg) download(svg, `${this.baseName}.svg`, 'image/svg+xml');
     else this.showToast('Nothing to export');
   }
 
   async exportPNG(): Promise<void> {
     const blob = await this.r?.toPNG(2);
-    if (blob) download(blob, 'diagram.png', 'image/png');
+    if (blob) download(blob, `${this.baseName}.png`, 'image/png');
     else this.showToast('Nothing to export');
   }
 }

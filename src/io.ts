@@ -170,6 +170,70 @@ export function pickFile(accept: string): Promise<File | null> {
   });
 }
 
+// ---- diagram files ----------------------------------------------------------
+
+/** A diagram file on disk. `handle` is null where the browser can't write files back (Firefox, Safari). */
+export interface DiagramFile {
+  name: string;
+  handle: FileSystemFileHandle | null;
+}
+
+// File System Access API: Chromium only, and not in TypeScript's DOM types yet.
+type Pickers = {
+  showSaveFilePicker?: (o: object) => Promise<FileSystemFileHandle>;
+  showOpenFilePicker?: (o: object) => Promise<FileSystemFileHandle[]>;
+};
+const pickers = () => (typeof window === 'undefined' ? {} : (window as unknown as Pickers));
+const TYPES = [{ description: 'Diagram', accept: { 'application/json': ['.json'] } }];
+const cancelled = (e: unknown) => (e as Error).name === 'AbortError';
+
+const withJson = (name: string) => (/\.json$/i.test(name) ? name : `${name}.json`);
+
+/** Write `text` to the file, or download it under the file's name when it can't be written to. */
+export async function writeFile(file: DiagramFile, text: string): Promise<void> {
+  if (!file.handle) return download(text, file.name, 'application/json');
+  const w = await file.handle.createWritable();
+  await w.write(text);
+  await w.close();
+}
+
+/** Ask for a name (and place, where the browser allows) and save there; null when cancelled. */
+export async function saveFileAs(text: string, suggested: string): Promise<DiagramFile | null> {
+  const { showSaveFilePicker } = pickers();
+  let file: DiagramFile;
+  if (showSaveFilePicker) {
+    try {
+      const handle = await showSaveFilePicker({ suggestedName: suggested, types: TYPES });
+      file = { name: handle.name, handle };
+    } catch (e) {
+      if (cancelled(e)) return null;
+      throw e;
+    }
+  } else {
+    const name = prompt('Save diagram as', suggested)?.trim();
+    if (!name) return null;
+    file = { name: withJson(name), handle: null };
+  }
+  await writeFile(file, text);
+  return file;
+}
+
+/** Pick a diagram file to open; null when cancelled. */
+export async function openFile(): Promise<{ file: DiagramFile; text: string } | null> {
+  const { showOpenFilePicker } = pickers();
+  if (showOpenFilePicker) {
+    try {
+      const [handle] = await showOpenFilePicker({ types: TYPES });
+      return { file: { name: handle.name, handle }, text: await (await handle.getFile()).text() };
+    } catch (e) {
+      if (cancelled(e)) return null;
+      throw e;
+    }
+  }
+  const f = await pickFile('.json,application/json');
+  return f && { file: { name: f.name, handle: null }, text: await f.text() };
+}
+
 // ---- SVG ------------------------------------------------------------------
 
 const esc = (s: string) =>

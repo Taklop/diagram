@@ -19,13 +19,14 @@ pnpm build      # production build in dist/
 | Enter / double-click | Edit label, or go inside a group. While typing, the toolbar's size, bold, mono and colour apply to the whole label and you keep typing |
 | Esc | Leave the group / clear selection |
 | Tab / Shift+Tab | Next / previous item |
-| Ctrl/⌘ G, Ctrl/⌘ Shift G | Group, ungroup |
+| Ctrl/⌘ G, Ctrl/⌘ Shift G | Group, ungroup (Export ▸ Ungroup all removes every group, nested ones too) |
 | ] / [ | Forward / backward within the current level |
 | Shift+] / Shift+[ | Front / back of the current level |
 | Alt+A C D / W M S | Align left, centre, right / top, middle, bottom |
 | Alt+H / Alt+V | Space evenly across / down |
 | Arrows (Shift) | Nudge 1px (one grid step) |
 | Ctrl/⌘ Z, Shift Z, D, C, V, A | Undo, redo, duplicate, copy, paste, select all |
+| Ctrl/⌘ S | Save changes to the JSON file you imported or exported (asks for a name the first time) |
 | Ctrl/⌘ Shift . / Ctrl/⌘ Shift , | Text size up / down (S, M, L, XL) |
 | Ctrl/⌘ B | Regular / bold text |
 | Ctrl/⌘ + drag a resize handle | Resize keeping the proportions (shapes and whole groups) |
@@ -36,6 +37,8 @@ pnpm build      # production build in dist/
 Pan with Space-drag, the middle mouse button or scrolling; zoom with Ctrl/⌘ + scroll or pinch.
 
 Text is Roboto. The selection toolbar sets the text size (S, M, L, XL), regular or bold, and Roboto Mono; makes shapes outline only (no fill, and only the outline is clickable, so items inside stay selectable); sets rectangle corner radii (none, S, M, L) for all corners or the ones you pick; and routes arrows straight, elbowed, or as a U round one side (←, →, ↑, ↓), for arrows that leave and re-enter on the same side. The sun/moon button switches between the light and dark theme; the dark theme shows the same colours with their lightness flipped, and SVG/PNG exports use the theme you're in.
+
+Export ▸ JSON asks for a file name. After importing or exporting a JSON file, the top bar shows its name, and a Save changes button appears whenever the diagram differs from what's in the file. In Chrome and Edge it writes straight back to that file; other browsers can't write to files, so it downloads the file again under the same name. Dropping a JSON file on the canvas imports it too.
 
 ## How it's built
 
