@@ -51,10 +51,14 @@
         <button role="menuitem" onclick={() => run(() => editor.exportJSON())}>JSON… <span>re-importable</span></button>
         <button role="menuitem" onclick={() => run(() => editor.exportImage('svg'))}>SVG… <span>everything</span></button>
         <button role="menuitem" onclick={() => run(() => editor.exportImage('png'))}>PNG… <span>everything, 2×</span></button>
+        <button role="menuitem" onclick={() => run(() => editor.copyImage('png'))}>Copy PNG <span>everything</span></button>
+        <button role="menuitem" onclick={() => run(() => editor.copyImage('svg'))}>Copy SVG <span>everything</span></button>
         {#if ui.selCount}
           <div class="sep"></div>
           <button role="menuitem" onclick={() => run(() => editor.exportImage('svg', true))}>SVG… <span>selection</span></button>
           <button role="menuitem" onclick={() => run(() => editor.exportImage('png', true))}>PNG… <span>selection, 2×</span></button>
+          <button role="menuitem" onclick={() => run(() => editor.copyImage('png', true))}>Copy PNG <span>selection</span></button>
+          <button role="menuitem" onclick={() => run(() => editor.copyImage('svg', true))}>Copy SVG <span>selection</span></button>
         {/if}
       </div>
     {/if}

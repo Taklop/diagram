@@ -40,7 +40,7 @@ Text is Roboto. The selection toolbar sets the text size (S, M, L, XL), regular 
 
 Every export (JSON, SVG, PNG) asks for a file name: Chrome and Edge show the save dialog, other browsers a name prompt. After importing or exporting a JSON file, the top bar shows its name, and a Save changes button appears whenever the diagram differs from what's in the file. In Chrome and Edge it writes straight back to that file; other browsers can't write to files, so it downloads the file again under the same name. Dropping a JSON file on the canvas imports it too.
 
-Export ▸ SVG / PNG saves everything; with something selected, the menu also offers SVG and PNG of just the selection (cropped to it, suggested name `…-selection`).
+Export ▸ SVG / PNG saves everything; with something selected, the menu also offers SVG and PNG of just the selection (cropped to it, suggested name `…-selection`). Copy PNG / Copy SVG (everything, or the selection) put the same image on the clipboard instead, ready to paste into a document or chat. Copy SVG puts the markup on the clipboard as text, and as an SVG image where the browser supports it.
 
 ## How it's built
 

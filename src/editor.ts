@@ -977,4 +977,30 @@ export class Editor {
       this.showToast(`Could not save: ${(e as Error).message}`);
     }
   }
+
+  /**
+   * Copy everything, or only the selection, to the clipboard as a PNG image or as SVG markup.
+   * The clipboard write starts straight from the click and gets the image as a promise, as Safari requires.
+   */
+  async copyImage(format: 'svg' | 'png', selection = false): Promise<void> {
+    const only = selection ? this.targets() : undefined;
+    const r = this.r;
+    if (!r || !docBox(this.store, only)) return this.showToast('Nothing to copy');
+    const what = selection ? 'Selection' : 'Diagram';
+    try {
+      if (format === 'png') {
+        const png = r.toPNG(2, only).then((b) => b ?? Promise.reject(new Error('nothing to draw')));
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      } else {
+        const svg = toSVG(this.store, (t, f, w) => r.wrap(t, f, w), this.theme, only)!;
+        // Image apps take image/svg+xml where the browser supports it; text editors and code take the markup.
+        const items: Record<string, Blob> = { 'text/plain': new Blob([svg], { type: 'text/plain' }) };
+        if (ClipboardItem.supports?.('image/svg+xml')) items['image/svg+xml'] = new Blob([svg], { type: 'image/svg+xml' });
+        await navigator.clipboard.write([new ClipboardItem(items)]);
+      }
+      this.showToast(`${what} copied as ${format.toUpperCase()}`);
+    } catch (e) {
+      this.showToast(`Could not copy: ${(e as Error).message}`);
+    }
+  }
 }
