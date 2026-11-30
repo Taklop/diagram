@@ -3,11 +3,10 @@ import type { ArrowNode, Id, ShapeKind, ShapeNode } from './model';
 import { isShape } from './model';
 import {
   type Box,
-  FONT,
   HANDLES,
-  LINE_H,
   arrowHead,
   arrowPoints,
+  fontOf,
   handlePoint,
   labelTop,
   labelWidth,
@@ -16,12 +15,7 @@ import {
   polylineMid,
 } from './geometry';
 import { docBox } from './io';
-
-const BG = '#fafafa';
-const DOT = '#d4d4d8';
-export const ACCENT = '#2563eb';
-const GUIDE = '#db2777';
-const LABEL = '#18181b';
+import { INK, type Ink, type Theme, themeColor } from './theme';
 
 /**
  * Sets canvas styles only when they change: every assignment to fillStyle,
@@ -73,6 +67,8 @@ export class Renderer {
   private paths = new Map<string, Path2D>();
   private widths = new Map<string, number>();
   private wraps = new Map<string, string[]>();
+  /** overlay colours for the frame being drawn */
+  private ink: Ink = INK.light;
 
   constructor(
     private ed: Editor,
@@ -170,10 +166,11 @@ export class Renderer {
     const ctx = this.sctx;
     const { dpr, w, h } = this;
     const { x, y, z } = this.ed.cam;
+    const ink = INK[this.ed.theme];
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = BG;
+    ctx.fillStyle = ink.bg;
     ctx.fillRect(0, 0, w, h);
-    this.drawGrid(ctx);
+    this.drawGrid(ctx, ink.dot);
 
     const m = 40 / z;
     let ids = this.ed.spatial.search({ minX: x - m, minY: y - m, maxX: x + w / z + m, maxY: y + h / z + m });
@@ -181,17 +178,17 @@ export class Renderer {
     // When most things are on screen, the stored order is cheaper than sorting the hits.
     if (ids.length > list.length / 2) ids = list;
     else ids.sort((a, b) => index.get(a)! - index.get(b)!);
-    this.drawNodes(ctx, ids, { k: dpr * z, ox: -x * z * dpr, oy: -y * z * dpr }, z, BG);
+    this.drawNodes(ctx, ids, { k: dpr * z, ox: -x * z * dpr, oy: -y * z * dpr }, z, ink.bg);
   }
 
-  private drawGrid(ctx: CanvasRenderingContext2D): void {
+  private drawGrid(ctx: CanvasRenderingContext2D, dot: string): void {
     const { x, y, z } = this.ed.cam;
     let g = this.ed.grid;
     while (g * z < 12) g *= 5;
     const step = g * z;
     const sx0 = (Math.ceil(x / g) * g - x) * z;
     const sy0 = (Math.ceil(y / g) * g - y) * z;
-    ctx.fillStyle = DOT;
+    ctx.fillStyle = dot;
     ctx.beginPath();
     for (let sx = sx0; sx < this.w; sx += step) {
       for (let sy = sy0; sy < this.h; sy += step) ctx.rect(sx - 0.75, sy - 0.75, 1.5, 1.5);
@@ -199,13 +196,15 @@ export class Renderer {
     ctx.fill();
   }
 
-  /** Draw items in the order given. Also used for PNG export. */
+  /** Draw items in the order given, in the current theme. Also used for PNG export. */
   drawNodes(ctx: CanvasRenderingContext2D, ids: readonly Id[], xf: Xf, z: number, bg: string): void {
     const store = this.ed.store;
-    if (z < 0.2) return this.drawSimple(ctx, ids, xf, z);
+    const theme = this.ed.theme;
+    if (z < 0.2) return this.drawSimple(ctx, ids, xf, z, theme);
     const text = z >= 0.35;
     const editing = this.ed.editing;
     const pen = new Pen(ctx);
+    const label = INK[theme].label;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     ctx.lineWidth = 1.5;
@@ -213,44 +212,45 @@ export class Renderer {
     for (const id of ids) {
       const n = store.get(id);
       if (!n) continue;
-      if (n.type === 'arrow') this.drawArrow(pen, n, xf, text && id !== editing, bg);
-      else if (n.type !== 'group') this.drawShape(pen, n, xf, text && id !== editing);
+      if (n.type === 'arrow') this.drawArrow(pen, n, xf, text && id !== editing, theme, label, bg);
+      else if (n.type !== 'group') this.drawShape(pen, n, xf, text && id !== editing, theme, label);
     }
   }
 
-  private drawShape(pen: Pen, s: ShapeNode, xf: Xf, withText: boolean): void {
+  private drawShape(pen: Pen, s: ShapeNode, xf: Xf, withText: boolean, theme: Theme, label: string): void {
     const ctx = pen.ctx;
     ctx.setTransform(xf.k, 0, 0, xf.k, s.x * xf.k + xf.ox, s.y * xf.k + xf.oy);
     if (s.type !== 'text') {
       const p = this.path(s.type, s.w, s.h);
-      pen.fill(s.style.fill);
+      pen.fill(themeColor(s.style.fill, theme));
       ctx.fill(p);
-      pen.stroke(s.style.stroke);
+      pen.stroke(themeColor(s.style.stroke, theme));
       if (s.style.dash) ctx.setLineDash([6, 4]);
       ctx.stroke(p);
       if (s.style.dash) ctx.setLineDash([]);
     }
     if (withText && s.label) {
       const isText = s.type === 'text';
-      const font = isText ? FONT.text : FONT.label;
-      const lh = isText ? LINE_H.text : LINE_H.label;
-      const lines = this.wrap(s.label, font, labelWidth(s));
+      const font = fontOf(s);
+      const lh = font.lh;
+      const lines = this.wrap(s.label, font.css, labelWidth(s));
       const top = labelTop(s, lines.length);
-      pen.font(font);
-      pen.fill(isText ? s.style.stroke : LABEL);
+      pen.font(font.css);
+      pen.fill(isText ? themeColor(s.style.stroke, theme) : label);
       pen.align(isText ? 'left' : 'center');
       const tx = isText ? 0 : s.w / 2;
       for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], tx, top + i * lh + lh / 2);
     }
   }
 
-  private drawArrow(pen: Pen, a: ArrowNode, xf: Xf, withText: boolean, bg: string): void {
+  private drawArrow(pen: Pen, a: ArrowNode, xf: Xf, withText: boolean, theme: Theme, label: string, bg: string): void {
     const ctx = pen.ctx;
     const pts = arrowPoints(this.ed.store, a);
     if (pts.length < 2) return;
     ctx.setTransform(xf.k, 0, 0, xf.k, xf.ox, xf.oy);
-    pen.stroke(a.style.stroke);
-    pen.fill(a.style.stroke);
+    const color = themeColor(a.style.stroke, theme);
+    pen.stroke(color);
+    pen.fill(color);
     if (a.style.dash) ctx.setLineDash([6, 4]);
     ctx.beginPath();
     ctx.moveTo(pts[0].x, pts[0].y);
@@ -266,18 +266,19 @@ export class Renderer {
     ctx.fill();
     if (withText && a.label) {
       const m = polylineMid(pts);
-      const w = this.measure(a.label, FONT.arrow) + 8;
+      const font = fontOf(a);
+      const w = this.measure(a.label, font.css) + 8;
       pen.fill(bg);
-      ctx.fillRect(m.x - w / 2, m.y - LINE_H.arrow / 2, w, LINE_H.arrow);
-      pen.font(FONT.arrow);
-      pen.fill(LABEL);
+      ctx.fillRect(m.x - w / 2, m.y - font.lh / 2, w, font.lh);
+      pen.font(font.css);
+      pen.fill(label);
       pen.align('center');
       ctx.fillText(a.label, m.x, m.y);
     }
   }
 
   /** Zoomed far out: boxes and lines only, batched into a few draw calls. */
-  private drawSimple(ctx: CanvasRenderingContext2D, ids: readonly Id[], xf: Xf, z: number): void {
+  private drawSimple(ctx: CanvasRenderingContext2D, ids: readonly Id[], xf: Xf, z: number, theme: Theme): void {
     const store = this.ed.store;
     ctx.setTransform(xf.k, 0, 0, xf.k, xf.ox, xf.oy);
     const pen = new Pen(ctx);
@@ -290,15 +291,15 @@ export class Renderer {
         lines.moveTo(pts[0].x, pts[0].y);
         for (let i = 1; i < pts.length; i++) lines.lineTo(pts[i].x, pts[i].y);
       } else if (isShape(n) && n.type !== 'text') {
-        pen.fill(n.style.fill);
+        pen.fill(themeColor(n.style.fill, theme));
         ctx.fillRect(n.x, n.y, n.w, n.h);
         outlines.rect(n.x, n.y, n.w, n.h);
       }
     }
     ctx.lineWidth = 1 / z;
-    ctx.strokeStyle = '#a1a1aa';
+    ctx.strokeStyle = INK[theme].farLine;
     ctx.stroke(lines);
-    ctx.strokeStyle = '#3f3f46';
+    ctx.strokeStyle = INK[theme].farOutline;
     ctx.stroke(outlines);
   }
 
@@ -308,6 +309,8 @@ export class Renderer {
     const ctx = this.octx;
     const ed = this.ed;
     const store = ed.store;
+    const ink = (this.ink = INK[ed.theme]);
+    const ACCENT = ink.accent;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.w, this.h);
     ctx.lineJoin = 'round';
@@ -340,7 +343,7 @@ export class Renderer {
         const b = ed.screenBox(nodeBox(store, n.id)!);
         for (const h of HANDLES) {
           const p = handlePoint(b, h);
-          ctx.fillStyle = '#ffffff';
+          ctx.fillStyle = ink.handle;
           ctx.strokeStyle = ACCENT;
           ctx.lineWidth = 1.5;
           ctx.fillRect(Math.round(p.x) - 4, Math.round(p.y) - 4, 8, 8);
@@ -352,7 +355,7 @@ export class Renderer {
           const s = ed.toScreen(p);
           ctx.beginPath();
           ctx.arc(s.x, s.y, 5, 0, Math.PI * 2);
-          ctx.fillStyle = '#ffffff';
+          ctx.fillStyle = ink.handle;
           ctx.fill();
           ctx.strokeStyle = ACCENT;
           ctx.lineWidth = 1.5;
@@ -363,13 +366,13 @@ export class Renderer {
 
     if (ed.marquee) {
       const b = ed.screenBox(ed.marquee);
-      ctx.fillStyle = 'rgba(37, 99, 235, 0.08)';
+      ctx.fillStyle = ink.marquee;
       ctx.fillRect(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY);
       this.rect(ctx, b, ACCENT, 1, 0);
     }
 
     if (ed.guides.length) {
-      ctx.strokeStyle = GUIDE;
+      ctx.strokeStyle = ink.guide;
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 3]);
       ctx.beginPath();
@@ -424,7 +427,7 @@ export class Renderer {
     if (!n) return;
     if (n.type === 'arrow') {
       const pts = arrowPoints(ed.store, n).map((p) => ed.toScreen(p));
-      ctx.strokeStyle = ACCENT;
+      ctx.strokeStyle = this.ink.accent;
       ctx.lineWidth = width + 1;
       ctx.beginPath();
       ctx.moveTo(pts[0].x, pts[0].y);
@@ -433,7 +436,7 @@ export class Renderer {
       return;
     }
     const b = nodeBox(ed.store, id);
-    if (b) this.rect(ctx, ed.screenBox(b), ACCENT, width, n.type === 'group' ? 6 : 3);
+    if (b) this.rect(ctx, ed.screenBox(b), this.ink.accent, width, n.type === 'group' ? 6 : 3);
   }
 
   // ---- export -------------------------------------------------------------
@@ -449,10 +452,11 @@ export class Renderer {
     canvas.width = Math.ceil(w * scale);
     canvas.height = Math.ceil(h * scale);
     const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#ffffff';
+    const bg = INK[this.ed.theme].paper;
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     const xf = { k: scale, ox: (pad - box.minX) * scale, oy: (pad - box.minY) * scale };
-    this.drawNodes(ctx, store.drawOrder().list, xf, 1, '#ffffff');
+    this.drawNodes(ctx, store.drawOrder().list, xf, 1, bg);
     return new Promise((res) => canvas.toBlob(res, 'image/png'));
   }
 }

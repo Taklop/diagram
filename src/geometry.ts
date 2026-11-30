@@ -1,4 +1,4 @@
-import type { End, Id, Point, ShapeKind, ShapeNode, Store } from './model';
+import type { End, Id, Point, ShapeKind, ShapeNode, Store, Style } from './model';
 import { isBound, isShape } from './model';
 
 export interface Box {
@@ -8,12 +8,44 @@ export interface Box {
   maxY: number;
 }
 
-export const FONT = {
-  label: '500 14px Inter, system-ui, -apple-system, "Segoe UI", sans-serif',
-  text: '400 16px Inter, system-ui, -apple-system, "Segoe UI", sans-serif',
-  arrow: '500 12px Inter, system-ui, -apple-system, "Segoe UI", sans-serif',
-};
-export const LINE_H = { label: 18, text: 21, arrow: 16 };
+export const SANS = 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
+export const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace';
+
+/** Text sizes users can step through. */
+export const FONT_SIZES: readonly number[] = [10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 64];
+
+export interface Font {
+  /** canvas `font` string */
+  css: string;
+  size: number;
+  weight: number;
+  family: string;
+  /** line height */
+  lh: number;
+}
+
+const fontCache = new Map<string, Font>();
+/** Styles are replaced, never mutated, so the font can hang off the style object. */
+const byStyle = new WeakMap<Style, { role: number; font: Font }>();
+
+/** The font an item's text is drawn in: its style over the default for its type. */
+export function fontOf(n: { type: string; style: Style }): Font {
+  const role = n.type === 'text' ? 0 : n.type === 'arrow' ? 1 : 2;
+  const hit = byStyle.get(n.style);
+  if (hit?.role === role) return hit.font;
+  const { size: sz, bold, mono } = n.style;
+  const key = `${role}|${sz}|${bold}|${mono}`;
+  let f = fontCache.get(key);
+  if (!f) {
+    const size = sz ?? [16, 12, 14][role];
+    const weight = bold ? 700 : role === 0 ? 400 : 500;
+    const family = mono ? MONO : SANS;
+    f = { css: `${weight} ${size}px ${family}`, size, weight, family, lh: Math.round(size * 1.3) };
+    fontCache.set(key, f);
+  }
+  byStyle.set(n.style, { role, font: f });
+  return f;
+}
 
 /** Gap between an arrow end and the shape it points at. */
 const GAP = 4;
@@ -105,6 +137,11 @@ export function outlinePath(kind: ShapeKind, w: number, h: number): string {
         `M0 ${h}C0 ${k} ${r2(w * 0.25)} ${y0} ${cx} ${y0}C${r2(w * 0.75)} ${y0} ${w} ${k} ${w} ${h}Z`
       );
     }
+    case 'document': {
+      // page with the top-right corner folded over
+      const f = r2(Math.min(16, w / 3, h / 3));
+      return `M0 0H${r2(w - f)}L${w} ${f}V${h}H0Z` + `M${r2(w - f)} 0V${f}H${w}`;
+    }
     case 'text':
       return '';
   }
@@ -123,7 +160,7 @@ export function labelWidth(s: ShapeNode): number {
 export function labelTop(s: ShapeNode, lines: number): number {
   if (s.type === 'text') return 0;
   if (s.type === 'person') return s.h + 6;
-  return (s.h - lines * LINE_H.label) / 2;
+  return (s.h - lines * fontOf(s).lh) / 2;
 }
 
 // ---- hit testing ----------------------------------------------------------

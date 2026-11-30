@@ -76,7 +76,7 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: #fafafa;
+    background: var(--bg);
     user-select: none;
   }
   .layer {
@@ -108,7 +108,7 @@
     top: 45%;
     transform: translate(-50%, -50%);
     font-size: 14px;
-    color: #52525b;
+    color: var(--ink-2);
     pointer-events: none;
     display: flex;
     flex-direction: column;
@@ -131,7 +131,7 @@
     padding: 8px 14px;
     border-radius: 10px;
     background: var(--ink);
-    color: #fff;
+    color: var(--on-ink);
     font-size: 13px;
     pointer-events: none;
   }

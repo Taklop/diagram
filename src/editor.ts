@@ -18,10 +18,10 @@ import { Spatial } from './spatial';
 import {
   type Box,
   type Handle,
-  FONT,
+  FONT_SIZES,
   HANDLES,
-  LINE_H,
   arrowPoints,
+  fontOf,
   handlePoint,
   hitPolyline,
   hitShape,
@@ -36,6 +36,9 @@ import { type AlignMode, type Guide, alignDeltas, distributeDeltas, gridSnap } f
 import { download, loadLocal, parseDoc, saveLocal, serialize, toSVG } from './io';
 import { benchNodes } from './bench';
 import type { Renderer } from './render';
+import { INK, type Theme, loadTheme, saveTheme, themeColor } from './theme';
+
+type TextStyle = Pick<Style, 'size' | 'bold' | 'mono'>;
 
 export type Tool = 'select' | ShapeKind | 'arrow';
 
@@ -55,6 +58,8 @@ export interface EditRect {
   height: number;
   fontSize: number;
   fontWeight: number;
+  fontFamily: string;
+  color: string;
   lineHeight: number;
   align: 'left' | 'center';
   text: string;
@@ -77,6 +82,9 @@ export interface UIState {
   empty: boolean;
   saved: boolean;
   frameMs: number | null;
+  theme: Theme;
+  /** Text settings shared by everything selected; size is null when they differ. */
+  text: { size: number | null; bold: boolean; mono: boolean } | null;
 }
 
 export type HandleHit = { kind: 'resize'; handle: Handle } | { kind: 'endpoint'; which: 'start' | 'end' };
@@ -106,6 +114,7 @@ export class Editor {
   editing: Id | null = null;
   interacting = false;
   toast: string | null = null;
+  theme: Theme = loadTheme();
 
   bench = false;
   saved = true;
@@ -132,6 +141,7 @@ export class Editor {
   }
 
   boot(): void {
+    document.documentElement.dataset.theme = this.theme;
     const n = Number(new URLSearchParams(location.search).get('bench'));
     if (n > 0) {
       this.bench = true;
@@ -190,6 +200,18 @@ export class Editor {
       if (t === 'group') hasGroup = true;
       if (t === 'arrow') hasArrow = true;
     }
+    let text: UIState['text'] = null;
+    for (const id of ops.leafIds(this.store, this.selection)) {
+      const n = this.store.get(id);
+      if (!n || n.type === 'group') continue;
+      const size = fontOf(n).size, bold = !!n.style.bold, mono = !!n.style.mono;
+      if (!text) text = { size, bold, mono };
+      else {
+        if (text.size !== size) text.size = null;
+        text.bold &&= bold;
+        text.mono &&= mono;
+      }
+    }
     let depth = 0;
     for (let s = this.store.get(this.scope); s; s = this.store.get(s.parentId)) depth++;
     return {
@@ -208,6 +230,8 @@ export class Editor {
       empty: this.store.size === 0,
       saved: this.saved,
       frameMs: this.bench ? this.frameMs : null,
+      theme: this.theme,
+      text,
     };
   }
 
@@ -362,6 +386,13 @@ export class Editor {
     this.showToast(this.snap ? 'Snap to grid on' : 'Snap to grid off');
   }
 
+  setTheme(t: Theme): void {
+    this.theme = t;
+    saveTheme(t);
+    document.documentElement.dataset.theme = t;
+    this.request(true);
+  }
+
   /** Add a shape at the current level. Call inside a transaction. */
   addShape(kind: ShapeKind, b: Box, label = ''): Id {
     const id = ops.newId();
@@ -377,7 +408,7 @@ export class Editor {
       label,
       style: { ...(kind === 'text' ? TEXT_STYLE : DEFAULT_STYLE) },
     };
-    if (kind === 'text') Object.assign(node, this.textSize(label));
+    if (kind === 'text') Object.assign(node, this.textSize(label, node.style));
     this.store.put(node);
     return id;
   }
@@ -483,6 +514,38 @@ export class Editor {
         if (n && n.type !== 'group' && n.type !== 'text') this.store.update(id, { style: { ...n.style, dash: on || undefined } });
       }
     });
+  }
+
+  /** Restyle the text of every selected item. Text items are resized to fit. */
+  private restyleText(patch: (n: ShapeNode | ArrowNode) => TextStyle): void {
+    this.store.transact(() => {
+      for (const id of ops.leafIds(this.store, this.selection)) {
+        const n = this.store.get(id);
+        if (!n || n.type === 'group') continue;
+        const style = { ...n.style, ...patch(n) };
+        if (n.type === 'text') this.store.update(id, { style, ...this.textSize(n.label, style) });
+        else this.store.update(id, { style });
+      }
+    });
+  }
+
+  setFontSize(size: number): void {
+    if (Number.isFinite(size) && size > 0) this.restyleText(() => ({ size: Math.min(Math.round(size), 400) }));
+  }
+
+  /** Each item moves to the next preset size up or down from its own. */
+  stepFontSize(dir: 1 | -1): void {
+    this.restyleText((n) => {
+      const cur = fontOf(n).size;
+      const next = dir > 0 ? FONT_SIZES.find((s) => s > cur) : [...FONT_SIZES].reverse().find((s) => s < cur);
+      return { size: next ?? cur };
+    });
+  }
+
+  toggleText(key: 'bold' | 'mono'): void {
+    const leaves = [...ops.leafIds(this.store, this.selection)].map((id) => this.store.get(id));
+    const on = !leaves.every((n) => !n || n.type === 'group' || n.style[key]);
+    this.restyleText(() => ({ [key]: on || undefined }));
   }
 
   toggleRoute(): void {
@@ -596,10 +659,11 @@ export class Editor {
 
   // ---- text editing -------------------------------------------------------
 
-  private textSize(label: string): { w: number; h: number } {
+  private textSize(label: string, style: Style): { w: number; h: number } {
     const lines = (label || ' ').split('\n');
-    const width = (l: string) => (this.r ? this.r.measure(l, FONT.text) : l.length * 8);
-    return { w: Math.max(20, Math.ceil(Math.max(...lines.map(width))) + 4), h: lines.length * LINE_H.text };
+    const font = fontOf({ type: 'text', style });
+    const width = (l: string) => (this.r ? this.r.measure(l, font.css) : (l.length * font.size) / 2);
+    return { w: Math.max(20, Math.ceil(Math.max(...lines.map(width))) + 4), h: lines.length * font.lh };
   }
 
   startEditing(id: Id): void {
@@ -614,7 +678,7 @@ export class Editor {
   setEditingText(text: string): void {
     const n = this.store.get(this.editing);
     if (!n || n.type === 'group') return;
-    if (n.type === 'text') this.store.update(n.id, { label: text, ...this.textSize(text) });
+    if (n.type === 'text') this.store.update(n.id, { label: text, ...this.textSize(text, n.style) });
     else this.store.update(n.id, { label: text });
     this.store.emit();
   }
@@ -635,20 +699,23 @@ export class Editor {
     const n = this.store.get(this.editing);
     if (!n || n.type === 'group') return null;
     const z = this.cam.z;
+    const f = fontOf(n);
+    const label = INK[this.theme].label;
+    const font = (color: string) => ({ fontSize: f.size * z, fontWeight: f.weight, fontFamily: f.family, color, lineHeight: f.lh * z });
     if (n.type === 'arrow') {
       const m = this.toScreen(polylineMid(arrowPoints(this.store, n)));
-      const w = 160 * z, h = LINE_H.arrow * z;
-      return { id: n.id, left: m.x - w / 2, top: m.y - h / 2, width: w, height: h, fontSize: 12 * z, fontWeight: 500, lineHeight: h, align: 'center', text: n.label };
+      const w = 160 * z, h = f.lh * z;
+      return { id: n.id, left: m.x - w / 2, top: m.y - h / 2, width: w, height: h, ...font(label), align: 'center', text: n.label };
     }
     if (n.type === 'text') {
       const p = this.toScreen({ x: n.x, y: n.y });
-      return { id: n.id, left: p.x, top: p.y, width: (n.w + 40) * z, height: n.h * z, fontSize: 16 * z, fontWeight: 400, lineHeight: LINE_H.text * z, align: 'left', text: n.label };
+      return { id: n.id, left: p.x, top: p.y, width: (n.w + 40) * z, height: n.h * z, ...font(themeColor(n.style.stroke, this.theme)), align: 'left', text: n.label };
     }
     const maxW = labelWidth(n);
-    const lines = Math.max(1, this.r ? this.r.wrap(n.label || ' ', FONT.label, maxW).length : 1);
+    const lines = Math.max(1, this.r ? this.r.wrap(n.label || ' ', f.css, maxW).length : 1);
     const top = n.y + labelTop(n, lines);
     const p = this.toScreen({ x: n.x + n.w / 2 - maxW / 2, y: top });
-    return { id: n.id, left: p.x, top: p.y, width: maxW * z, height: lines * LINE_H.label * z, fontSize: 14 * z, fontWeight: 500, lineHeight: LINE_H.label * z, align: 'center', text: n.label };
+    return { id: n.id, left: p.x, top: p.y, width: maxW * z, height: lines * f.lh * z, ...font(label), align: 'center', text: n.label };
   }
 
   // ---- files --------------------------------------------------------------
@@ -674,7 +741,7 @@ export class Editor {
 
   exportSVG(): void {
     const r = this.r;
-    const svg = r && toSVG(this.store, (t, f, w) => r.wrap(t, f, w));
+    const svg = r && toSVG(this.store, (t, f, w) => r.wrap(t, f, w), this.theme);
     if (svg) download(svg, 'diagram.svg', 'image/svg+xml');
     else this.showToast('Nothing to export');
   }

@@ -11,6 +11,7 @@
     { tool: 'ellipse', key: 'O', label: 'Ellipse', icon: 'ellipse' },
     { tool: 'person', key: 'P', label: 'Person', icon: 'person' },
     { tool: 'cylinder', key: 'C', label: 'Cylinder', icon: 'cylinder' },
+    { tool: 'document', key: 'D', label: 'Document', icon: 'document' },
     { tool: 'text', key: 'T', label: 'Text', icon: 'text', gap: true },
     { tool: 'arrow', key: 'A', label: 'Arrow', icon: 'arrow', gap: true },
   ];
@@ -75,11 +76,11 @@
     justify-content: center;
   }
   .tool:hover {
-    background: #f4f4f5;
+    background: var(--hover);
   }
   .tool.active {
     background: var(--ink);
-    color: #fff;
+    color: var(--on-ink);
   }
   .key {
     position: absolute;
@@ -90,7 +91,7 @@
     color: var(--muted);
   }
   .active .key {
-    color: #d4d4d8;
+    color: var(--on-ink-muted);
   }
   .sep {
     width: 1px;

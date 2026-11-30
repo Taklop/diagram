@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Editor, UIState } from '../editor';
+  import Icon from './Icon.svelte';
   import { pickFile } from '../io';
 
   let { editor, ui }: { editor: Editor; ui: UIState } = $props();
@@ -20,7 +21,7 @@
 
 <div class="file panel">
   <div class="logo" aria-hidden="true">
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.25">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25">
       <rect x="3" y="3" width="8" height="8" rx="1" />
       <circle cx="17" cy="17" r="4" />
       <path d="M11 7h6v6" />
@@ -31,6 +32,14 @@
 </div>
 
 <div class="actions">
+  <button
+    class="btn icon"
+    aria-label={ui.theme === 'dark' ? 'Light theme' : 'Dark theme'}
+    title={ui.theme === 'dark' ? 'Light theme' : 'Dark theme'}
+    onclick={() => editor.setTheme(ui.theme === 'dark' ? 'light' : 'dark')}
+  >
+    <Icon name={ui.theme === 'dark' ? 'sun' : 'moon'} size={18} />
+  </button>
   <button class="btn" onclick={importFile}>Import</button>
   <div class="export">
     <button class="btn primary" aria-expanded={menu} onclick={() => (menu = !menu)}>Export</button>
@@ -60,6 +69,7 @@
     height: 24px;
     border-radius: 6px;
     background: var(--ink);
+    color: var(--on-ink);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -84,14 +94,21 @@
     padding: 0 14px;
     border: 1px solid var(--line);
     border-radius: 10px;
-    background: #fff;
+    background: var(--panel);
     font-size: 13px;
     font-weight: 500;
+  }
+  .btn.icon {
+    width: 36px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
   .btn.primary {
     border-color: var(--ink);
     background: var(--ink);
-    color: #fff;
+    color: var(--on-ink);
   }
   .export {
     position: relative;
@@ -116,7 +133,7 @@
     justify-content: space-between;
   }
   .menu button:hover {
-    background: #f4f4f5;
+    background: var(--hover);
   }
   .menu span {
     color: var(--muted);

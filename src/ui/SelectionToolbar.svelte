@@ -1,6 +1,7 @@
 <script lang="ts">
   import { MOD, type Editor, type UIState } from '../editor';
   import { PALETTE } from '../model';
+  import { themeColor } from '../theme';
   import type { AlignMode } from '../snap';
   import Icon from './Icon.svelte';
   import type { IconName } from './icons';
@@ -53,10 +54,30 @@
     {/if}
     <button aria-label="Dashed line" title="Dashed line" onclick={() => editor.toggleDash()}><Icon name="dash" size={18} /></button>
 
+    {#if ui.text}
+      <div class="sep"></div>
+      <button class="text" aria-label="Smaller text" title="Smaller text ({MOD}Shift+,)" onclick={() => editor.stepFontSize(-1)}>−</button>
+      <input
+        class="size"
+        type="number"
+        min="1"
+        max="400"
+        aria-label="Text size"
+        title="Text size"
+        placeholder="–"
+        value={ui.text.size ?? ''}
+        onchange={(e) => editor.setFontSize(e.currentTarget.valueAsNumber)}
+        onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      />
+      <button class="text" aria-label="Larger text" title="Larger text ({MOD}Shift+.)" onclick={() => editor.stepFontSize(1)}>+</button>
+      <button class="text bold" class:on={ui.text.bold} aria-pressed={ui.text.bold} title="Bold ({MOD}B)" onclick={() => editor.toggleText('bold')}>B</button>
+      <button class="text mono" class:on={ui.text.mono} aria-pressed={ui.text.mono} title="Monospace" onclick={() => editor.toggleText('mono')}>Mono</button>
+    {/if}
+
     <div class="sep"></div>
     {#each PALETTE as s (s.stroke)}
       <button aria-label="Colour {s.stroke}" title="Colour" onclick={() => editor.setStyle(s)}>
-        <span class="swatch" style:background={s.fill} style:border-color={s.stroke}></span>
+        <span class="swatch" style:background={themeColor(s.fill, ui.theme)} style:border-color={themeColor(s.stroke, ui.theme)}></span>
       </button>
     {/each}
   </div>
@@ -84,12 +105,41 @@
     justify-content: center;
   }
   button:hover {
-    background: #f4f4f5;
+    background: var(--hover);
   }
   .text {
     padding: 0 8px;
     font-size: 12px;
     font-weight: 500;
+  }
+  .text.on {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .bold {
+    font-weight: 800;
+  }
+  .mono {
+    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  }
+  .size {
+    width: 44px;
+    height: 28px;
+    box-sizing: border-box;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 12px;
+    text-align: center;
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+  .size::-webkit-inner-spin-button,
+  .size::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
   }
   .sep {
     width: 1px;

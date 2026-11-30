@@ -1,10 +1,14 @@
 export type Id = string;
-export type ShapeKind = 'rect' | 'ellipse' | 'person' | 'cylinder' | 'text';
+export type ShapeKind = 'rect' | 'ellipse' | 'person' | 'cylinder' | 'document' | 'text';
 
 export interface Style {
   fill: string;
   stroke: string;
   dash?: boolean;
+  /** Text size in px; unset means the default for the item type. */
+  size?: number;
+  bold?: boolean;
+  mono?: boolean;
 }
 
 interface Base {
@@ -49,13 +53,14 @@ export interface ArrowNode extends Base {
 export type Node = ShapeNode | GroupNode | ArrowNode;
 export type NodePatch = Partial<ShapeNode> | Partial<ArrowNode> | Partial<GroupNode>;
 
-export const SHAPE_KINDS: readonly ShapeKind[] = ['rect', 'ellipse', 'person', 'cylinder', 'text'];
+export const SHAPE_KINDS: readonly ShapeKind[] = ['rect', 'ellipse', 'person', 'cylinder', 'document', 'text'];
 
 export const DEFAULT_SIZE: Record<ShapeKind, [number, number]> = {
   rect: [160, 80],
   ellipse: [160, 80],
   person: [60, 80],
   cylinder: [120, 100],
+  document: [120, 60],
   text: [20, 21],
 };
 

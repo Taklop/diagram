@@ -36,6 +36,8 @@
   style:height="{rect.height}px"
   style:font-size="{rect.fontSize}px"
   style:font-weight={rect.fontWeight}
+  style:font-family={rect.fontFamily}
+  style:color={rect.color}
   style:line-height="{rect.lineHeight}px"
   style:text-align={rect.align}
   oninput={() => editor.setEditingText(el.value)}
@@ -53,9 +55,7 @@
     resize: none;
     overflow: hidden;
     background: transparent;
-    color: #18181b;
-    font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
     white-space: pre-wrap;
-    caret-color: #2563eb;
+    caret-color: var(--accent);
   }
 </style>

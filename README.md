@@ -14,7 +14,7 @@ pnpm build      # production build in dist/
 
 | Key | Action |
 | --- | --- |
-| V R O P C T A | Select, rectangle, ellipse, person, cylinder, text, arrow |
+| V R O P C D T A | Select, rectangle, ellipse, person, cylinder, document, text, arrow |
 | G | Snap to grid on/off (hold Alt while dragging to place freely) |
 | Enter / double-click | Edit label, or go inside a group |
 | Esc | Leave the group / clear selection |
@@ -26,15 +26,20 @@ pnpm build      # production build in dist/
 | Alt+H / Alt+V | Space evenly across / down |
 | Arrows (Shift) | Nudge 1px (one grid step) |
 | Ctrl/⌘ Z, Shift Z, D, C, V, A | Undo, redo, duplicate, copy, paste, select all |
+| Ctrl/⌘ Shift . / Ctrl/⌘ Shift , | Larger / smaller text |
+| Ctrl/⌘ B | Bold text |
 | Ctrl/⌘ 0, Shift+1 | 100% zoom, fit everything |
 
 Pan with Space-drag, the middle mouse button or scrolling; zoom with Ctrl/⌘ + scroll or pinch.
+
+The selection toolbar also sets the text size, bold and monospace. The sun/moon button switches between the light and dark theme; the dark theme shows the same colours with their lightness flipped, and SVG/PNG exports use the theme you're in.
 
 ## How it's built
 
 - `src/model.ts`: items and the store. Every edit replaces the item object, so undo keeps the old one. Each item has a `parentId` and an `order` among its siblings, so ordering works inside a group and for the group as a whole.
 - `src/spatial.ts`: an R-tree (`rbush`) of every shape and arrow, used for drawing only what's on screen, hit testing and snapping.
 - `src/render.ts`: Canvas 2D. One canvas for the diagram, one above it for selection and guides. It only draws when something changed; zoomed far out it draws plain boxes and lines in batches.
+- `src/theme.ts`: light and dark theme colours, and how item colours are shown in the dark theme.
 - `src/editor.ts`, `src/input.ts`: commands and pointer/keyboard handling.
 - `src/ui/`: Svelte 5 components for the dock, selection toolbar, top bar and zoom. The diagram itself never goes into Svelte state.
 

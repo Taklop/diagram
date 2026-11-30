@@ -14,7 +14,7 @@ type Drag =
   | { kind: 'create'; shape: ShapeKind; start: Point; sp: Point; id: Id | null }
   | { kind: 'text'; p: Point; free: boolean };
 
-const TOOL_KEYS: Record<string, Tool> = { v: 'select', r: 'rect', o: 'ellipse', p: 'person', c: 'cylinder', t: 'text', a: 'arrow' };
+const TOOL_KEYS: Record<string, Tool> = { v: 'select', r: 'rect', o: 'ellipse', p: 'person', c: 'cylinder', d: 'document', t: 'text', a: 'arrow' };
 const ALIGN_KEYS: Record<string, AlignMode> = { KeyA: 'left', KeyC: 'centerX', KeyD: 'right', KeyW: 'top', KeyM: 'middle', KeyS: 'bottom' };
 const CURSORS: Record<Handle, string> = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize' };
 
@@ -348,6 +348,9 @@ export function attachInput(ed: Editor, el: HTMLElement): () => void {
         case 'g': if (e.shiftKey) ed.ungroupSelection(); else ed.groupSelection(); break;
         case 'd': ed.duplicate(); break;
         case 'a': ed.selectAll(); break;
+        case 'b': ed.toggleText('bold'); break;
+        case '>': case '.': ed.stepFontSize(1); break;
+        case '<': case ',': ed.stepFontSize(-1); break;
         case '0': ed.setZoom(1); break;
         case '=': case '+': ed.zoomBy(1.25); break;
         case '-': ed.zoomBy(0.8); break;

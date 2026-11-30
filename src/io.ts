@@ -2,10 +2,12 @@ import type { End, Node, ShapeKind, Store, Style } from './model';
 import { isShape } from './model';
 import {
   type Box,
-  FONT,
-  LINE_H,
+  type Font,
+  MONO,
+  SANS,
   arrowHead,
   arrowPoints,
+  fontOf,
   labelTop,
   labelWidth,
   nodeBox,
@@ -13,9 +15,10 @@ import {
   polylineMid,
   unionBox,
 } from './geometry';
+import { INK, type Theme, themeColor } from './theme';
 
 const KEY = 'diagram:v1';
-const KINDS = new Set<string>(['rect', 'ellipse', 'person', 'cylinder', 'text']);
+const KINDS = new Set<string>(['rect', 'ellipse', 'person', 'cylinder', 'document', 'text']);
 
 export type Wrap = (text: string, font: string, maxW: number) => string[];
 
@@ -30,7 +33,14 @@ const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d);
 
 function style(v: unknown, d: Style): Style {
   const s = (v ?? {}) as Record<string, unknown>;
-  return { fill: str(s.fill, d.fill), stroke: str(s.stroke, d.stroke), dash: s.dash === true || undefined };
+  return {
+    fill: str(s.fill, d.fill),
+    stroke: str(s.stroke, d.stroke),
+    dash: s.dash === true || undefined,
+    size: num(s.size) && s.size > 0 ? s.size : undefined,
+    bold: s.bold === true || undefined,
+    mono: s.mono === true || undefined,
+  };
 }
 
 function end(v: unknown): End | null {
@@ -145,10 +155,8 @@ export function pickFile(accept: string): Promise<File | null> {
 const esc = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const r1 = (v: number) => Math.round(v * 10) / 10;
-const fontAttrs = (font: string) => {
-  const [weight, size] = font.split(' ');
-  return `font-weight="${weight}" font-size="${parseInt(size)}"`;
-};
+const fontAttrs = (f: Font) =>
+  `font-weight="${f.weight}" font-size="${f.size}"` + (f.family === MONO ? ` font-family="${esc(MONO)}"` : '');
 
 /** Bounds of everything, including the label under a person. */
 export function docBox(store: Store): Box | null {
@@ -162,7 +170,10 @@ export function docBox(store: Store): Box | null {
   return box;
 }
 
-export function toSVG(store: Store, wrap: Wrap): string | null {
+/** The document as SVG, in the colours of the given theme. */
+export function toSVG(store: Store, wrap: Wrap, theme: Theme = 'light'): string | null {
+  const ink = INK[theme];
+  const color = (c: string) => esc(themeColor(c, theme));
   const box = docBox(store);
   if (!box) return null;
   const pad = 24;
@@ -176,38 +187,38 @@ export function toSVG(store: Store, wrap: Wrap): string | null {
       const pts = arrowPoints(store, n);
       const d = 'M' + pts.map((p) => `${r1(p.x)} ${r1(p.y)}`).join('L');
       const dash = n.style.dash ? ' stroke-dasharray="6 4"' : '';
-      out.push(`<path d="${d}" fill="none" stroke="${esc(n.style.stroke)}" stroke-width="1.5" stroke-linejoin="round"${dash}/>`);
+      out.push(`<path d="${d}" fill="none" stroke="${color(n.style.stroke)}" stroke-width="1.5" stroke-linejoin="round"${dash}/>`);
       const [t, l, r] = arrowHead(pts);
-      out.push(`<path d="M${r1(t.x)} ${r1(t.y)}L${r1(l.x)} ${r1(l.y)}L${r1(r.x)} ${r1(r.y)}Z" fill="${esc(n.style.stroke)}"/>`);
+      out.push(`<path d="M${r1(t.x)} ${r1(t.y)}L${r1(l.x)} ${r1(l.y)}L${r1(r.x)} ${r1(r.y)}Z" fill="${color(n.style.stroke)}"/>`);
       if (n.label) {
         const m = polylineMid(pts);
-        out.push(`<text x="${r1(m.x)}" y="${r1(m.y)}" text-anchor="middle" dominant-baseline="central" ${fontAttrs(FONT.arrow)} fill="#18181b" stroke="#ffffff" stroke-width="4" paint-order="stroke">${esc(n.label)}</text>`);
+        out.push(`<text x="${r1(m.x)}" y="${r1(m.y)}" text-anchor="middle" dominant-baseline="central" ${fontAttrs(fontOf(n))} fill="${ink.label}" stroke="${ink.paper}" stroke-width="4" paint-order="stroke">${esc(n.label)}</text>`);
       }
     } else if (isShape(n)) {
       if (n.type !== 'text') {
         const dash = n.style.dash ? ' stroke-dasharray="6 4"' : '';
-        out.push(`<path transform="translate(${r1(n.x)} ${r1(n.y)})" d="${outlinePath(n.type, n.w, n.h)}" fill="${esc(n.style.fill)}" stroke="${esc(n.style.stroke)}" stroke-width="1.5"${dash}/>`);
+        out.push(`<path transform="translate(${r1(n.x)} ${r1(n.y)})" d="${outlinePath(n.type, n.w, n.h)}" fill="${color(n.style.fill)}" stroke="${color(n.style.stroke)}" stroke-width="1.5"${dash}/>`);
       }
       if (n.label) {
         const isText = n.type === 'text';
-        const font = isText ? FONT.text : FONT.label;
-        const lh = isText ? LINE_H.text : LINE_H.label;
-        const lines = wrap(n.label, font, labelWidth(n));
+        const font = fontOf(n);
+        const lh = font.lh;
+        const lines = wrap(n.label, font.css, labelWidth(n));
         const top = n.y + labelTop(n, lines.length);
         const x = isText ? n.x : n.x + n.w / 2;
         const anchor = isText ? 'start' : 'middle';
-        const fill = isText ? n.style.stroke : '#18181b';
+        const fill = isText ? color(n.style.stroke) : ink.label;
         const spans = lines
           .map((l, i) => `<tspan x="${r1(x)}" y="${r1(top + i * lh + lh / 2)}">${esc(l)}</tspan>`)
           .join('');
-        out.push(`<text text-anchor="${anchor}" dominant-baseline="central" ${fontAttrs(font)} fill="${esc(fill)}">${spans}</text>`);
+        out.push(`<text text-anchor="${anchor}" dominant-baseline="central" ${fontAttrs(font)} fill="${fill}">${spans}</text>`);
       }
     }
   }
 
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${r1(x0)} ${r1(y0)} ${w} ${h}" font-family="Inter, system-ui, -apple-system, Segoe UI, sans-serif">` +
-    `<rect x="${r1(x0)}" y="${r1(y0)}" width="${w}" height="${h}" fill="#ffffff"/>` +
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${r1(x0)} ${r1(y0)} ${w} ${h}" font-family="${esc(SANS)}">` +
+    `<rect x="${r1(x0)}" y="${r1(y0)}" width="${w}" height="${h}" fill="${ink.paper}"/>` +
     out.join('') +
     `</svg>`
   );
