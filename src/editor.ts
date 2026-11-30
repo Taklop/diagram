@@ -6,6 +6,9 @@ import {
   Store,
   isShape,
   TEXT_SIZES,
+  MEDIUM_CORNERS,
+  type Corner,
+  type Corners,
   type ArrowNode,
   type End,
   type Id,
@@ -91,6 +94,8 @@ export interface UIState {
   text: { size: TextSize | null; bold: boolean; mono: boolean } | null;
   /** Whether every selected shape is outline only; null when no shape is selected. */
   hollow: boolean | null;
+  /** Each rectangle corner's radius shared by the selected rectangles (null where they differ); null without rectangles. */
+  corners: (Corner | null)[] | null;
   /** Route shared by the selected arrows (null when they differ); absent without arrows. */
   arrow: { route: Route | null; side: Side | null } | null;
 }
@@ -206,6 +211,7 @@ export class Editor {
     for (const id of this.selection) if (this.store.get(id)?.type === 'group') hasGroup = true;
     let text: UIState['text'] = null;
     let hollow: boolean | null = null;
+    let corners: UIState['corners'] = null;
     let arrow: UIState['arrow'] = null;
     for (const id of ops.leafIds(this.store, this.selection)) {
       const n = this.store.get(id);
@@ -224,7 +230,13 @@ export class Editor {
           if (arrow.route !== n.route) arrow.route = null;
           if (arrow.side !== side) arrow.side = null;
         }
-      } else if (n.type !== 'text') hollow = (hollow ?? true) && !!n.style.hollow;
+      } else if (n.type !== 'text') {
+        hollow = (hollow ?? true) && !!n.style.hollow;
+        if (n.type === 'rect') {
+          const own = n.style.corners ?? MEDIUM_CORNERS;
+          corners = corners ? corners.map((c, i) => (c === own[i] ? c : null)) : [...own];
+        }
+      }
     }
     let depth = 0;
     for (let s = this.store.get(this.scope); s; s = this.store.get(s.parentId)) depth++;
@@ -247,6 +259,7 @@ export class Editor {
       theme: this.theme,
       text,
       hollow,
+      corners,
       arrow,
     };
   }
@@ -520,6 +533,18 @@ export class Editor {
 
   toggleDash(): void {
     this.toggleFlag('dash', (n) => n.type !== 'text');
+  }
+
+  /** Set the radius of the chosen corners (clockwise from top left) of every selected rectangle. */
+  setCorners(which: readonly boolean[], corner: Corner): void {
+    this.store.transact(() => {
+      for (const id of ops.leafIds(this.store, this.selection)) {
+        const n = this.store.get(id);
+        if (n?.type !== 'rect') continue;
+        const next = (n.style.corners ?? MEDIUM_CORNERS).map((c, i) => (which[i] ? corner : c)) as unknown as Corners;
+        this.store.update(id, { style: { ...n.style, corners: next.every((c) => c === 'm') ? undefined : next } });
+      }
+    });
   }
 
   /** Outline only, or filled. */

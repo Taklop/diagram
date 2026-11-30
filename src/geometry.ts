@@ -1,5 +1,5 @@
-import type { ArrowNode, End, Id, Point, ShapeKind, ShapeNode, Side, Store, Style, TextSize } from './model';
-import { isBound, isShape } from './model';
+import type { ArrowNode, Corner, Corners, End, Id, Point, ShapeKind, ShapeNode, Side, Store, Style, TextSize } from './model';
+import { MEDIUM_CORNERS, isBound, isShape } from './model';
 
 export interface Box {
   minX: number;
@@ -11,7 +11,9 @@ export interface Box {
 export const SANS = 'Roboto, system-ui, -apple-system, "Segoe UI", sans-serif';
 export const MONO = '"Roboto Mono", ui-monospace, Menlo, Consolas, monospace';
 
-export const SIZE_PX: Record<TextSize, number> = { s: 12, m: 14, l: 18, xl: 24 };
+export const SIZE_PX: Record<TextSize, number> = { s: 11, m: 17, l: 23, xl: 29 };
+
+export const CORNER_PX: Record<Corner, number> = { none: 0, s: 4, m: 8, l: 20 };
 
 export interface Font {
   /** canvas `font` string */
@@ -115,11 +117,13 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
  * renderer feeds this to Path2D and SVG export writes it out as-is, so both
  * draw exactly the same outline.
  */
-export function outlinePath(kind: ShapeKind, w: number, h: number): string {
+export function outlinePath(kind: ShapeKind, w: number, h: number, corners?: Corners): string {
   switch (kind) {
     case 'rect': {
-      const r = r2(Math.min(8, w / 4, h / 4));
-      return `M${r} 0H${r2(w - r)}A${r} ${r} 0 0 1 ${w} ${r}V${r2(h - r)}A${r} ${r} 0 0 1 ${r2(w - r)} ${h}H${r}A${r} ${r} 0 0 1 0 ${r2(h - r)}V${r}A${r} ${r} 0 0 1 ${r} 0Z`;
+      const max = Math.min(w, h) / 2;
+      const [a, b, c, d] = (corners ?? MEDIUM_CORNERS).map((k) => r2(Math.min(CORNER_PX[k], max)));
+      const arc = (r: number, x: number, y: number) => (r ? `A${r} ${r} 0 0 1 ${x} ${y}` : '');
+      return `M${a} 0H${r2(w - b)}${arc(b, w, b)}V${r2(h - c)}${arc(c, r2(w - c), h)}H${d}${arc(d, 0, r2(h - d))}V${a}${arc(a, a, 0)}Z`;
     }
     case 'ellipse': {
       const rx = r2(w / 2), ry = r2(h / 2);

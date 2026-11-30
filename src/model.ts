@@ -4,12 +4,20 @@ export type ShapeKind = 'rect' | 'ellipse' | 'person' | 'cylinder' | 'document' 
 export type TextSize = 's' | 'm' | 'l' | 'xl';
 export const TEXT_SIZES: readonly TextSize[] = ['s', 'm', 'l', 'xl'];
 
+export type Corner = 'none' | 's' | 'm' | 'l';
+export const CORNERS: readonly Corner[] = ['none', 's', 'm', 'l'];
+/** Rectangle corners, clockwise from top left. */
+export type Corners = readonly [Corner, Corner, Corner, Corner];
+export const MEDIUM_CORNERS: Corners = ['m', 'm', 'm', 'm'];
+
 export interface Style {
   fill: string;
   stroke: string;
   dash?: boolean;
   /** Outline only: the fill isn't drawn, and only the outline can be clicked. */
   hollow?: boolean;
+  /** Rectangle corner radii; unset means medium all round. */
+  corners?: Corners;
   /** Text size; unset means the default for the item type. */
   size?: TextSize;
   bold?: boolean;

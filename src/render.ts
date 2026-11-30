@@ -1,5 +1,5 @@
 import type { Editor } from './editor';
-import type { ArrowNode, Id, ShapeKind, ShapeNode } from './model';
+import type { ArrowNode, Corners, Id, ShapeKind, ShapeNode } from './model';
 import { isShape } from './model';
 import {
   type Box,
@@ -159,12 +159,12 @@ export class Renderer {
     return lines;
   }
 
-  private path(kind: ShapeKind, w: number, h: number): Path2D {
-    const key = kind + w + ',' + h;
+  private path(kind: ShapeKind, w: number, h: number, corners?: Corners): Path2D {
+    const key = kind + w + ',' + h + (corners?.join('') ?? '');
     let p = this.paths.get(key);
     if (!p) {
       if (this.paths.size > 2000) this.paths.clear();
-      p = new Path2D(outlinePath(kind, w, h));
+      p = new Path2D(outlinePath(kind, w, h, corners));
       this.paths.set(key, p);
     }
     return p;
@@ -231,7 +231,7 @@ export class Renderer {
     const ctx = pen.ctx;
     ctx.setTransform(xf.k, 0, 0, xf.k, s.x * xf.k + xf.ox, s.y * xf.k + xf.oy);
     if (s.type !== 'text') {
-      const p = this.path(s.type, s.w, s.h);
+      const p = this.path(s.type, s.w, s.h, s.style.corners);
       if (!s.style.hollow) {
         pen.fill(themeColor(s.style.fill, theme));
         ctx.fill(p);

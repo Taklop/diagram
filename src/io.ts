@@ -1,5 +1,5 @@
-import type { End, Node, ShapeKind, Side, Store, Style, TextSize } from './model';
-import { TEXT_SIZES, isShape } from './model';
+import type { Corner, Corners, End, Node, ShapeKind, Side, Store, Style, TextSize } from './model';
+import { CORNERS, TEXT_SIZES, isShape } from './model';
 import {
   type Box,
   type Font,
@@ -38,6 +38,7 @@ function style(v: unknown, d: Style): Style {
     stroke: str(s.stroke, d.stroke),
     dash: s.dash === true || undefined,
     hollow: s.hollow === true || undefined,
+    corners: corners(s.corners),
     size: textSize(s.size),
     bold: s.bold === true || undefined,
     mono: s.mono === true || undefined,
@@ -52,6 +53,11 @@ function textSize(v: unknown): TextSize | undefined {
 }
 
 const SIDES = new Set<unknown>(['left', 'right', 'top', 'bottom']);
+
+function corners(v: unknown): Corners | undefined {
+  if (!Array.isArray(v) || v.length !== 4 || !v.every((c) => CORNERS.includes(c as Corner))) return undefined;
+  return v as unknown as Corners;
+}
 
 function end(v: unknown): End | null {
   const e = v as Record<string, unknown> | null;
@@ -209,7 +215,7 @@ export function toSVG(store: Store, wrap: Wrap, theme: Theme = 'light'): string 
       if (n.type !== 'text') {
         const dash = n.style.dash ? ' stroke-dasharray="6 4"' : '';
         const fill = n.style.hollow ? 'none' : color(n.style.fill);
-        out.push(`<path transform="translate(${r1(n.x)} ${r1(n.y)})" d="${outlinePath(n.type, n.w, n.h)}" fill="${fill}" stroke="${color(n.style.stroke)}" stroke-width="1.5"${dash}/>`);
+        out.push(`<path transform="translate(${r1(n.x)} ${r1(n.y)})" d="${outlinePath(n.type, n.w, n.h, n.style.corners)}" fill="${fill}" stroke="${color(n.style.stroke)}" stroke-width="1.5"${dash}/>`);
       }
       if (n.label) {
         const isText = n.type === 'text';

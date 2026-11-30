@@ -1,6 +1,6 @@
 <script lang="ts">
   import { MOD, type Editor, type UIState } from '../editor';
-  import { PALETTE, TEXT_SIZES, type Route, type Side } from '../model';
+  import { CORNERS, PALETTE, TEXT_SIZES, type Corner, type Route, type Side } from '../model';
   import { themeColor } from '../theme';
   import type { AlignMode } from '../snap';
   import Icon from './Icon.svelte';
@@ -29,20 +29,34 @@
     { side: 'bottom', glyph: '↓' },
   ];
 
+  const cornerNames = ['top left', 'top right', 'bottom right', 'bottom left'];
+  const cornerLabels: Record<Corner, string> = { none: 'None', s: 'S', m: 'M', l: 'L' };
+  let cornersOpen = $state(false);
+  /** Which corners the radius buttons change, clockwise from top left. */
+  let which = $state([true, true, true, true]);
+  /** Radius shared by the chosen corners, if they all have the same one. */
+  const radius = $derived.by(() => {
+    const picked = (ui.corners ?? []).filter((_, i) => which[i]);
+    return picked.length && picked.every((c) => c === picked[0]) ? picked[0] : null;
+  });
+
   const show = $derived(!!ui.selBox && !ui.interacting && !ui.editing && ui.tool === 'select');
   let width = $state(480);
   let height = $state(44);
-  /** Above the selection, else below it, so the bar never covers its resize handles; top of the canvas when neither fits. */
+  /**
+   * Above the selection, else below it, so the bar never covers its resize handles; top of the canvas when neither fits.
+   * `up`: pop-ups open above the bar, away from the selection, when there's room.
+   */
   const pos = $derived.by(() => {
     const b = ui.selBox;
-    if (!b) return { x: 0, y: 0 };
+    if (!b) return { x: 0, y: 0, up: false };
     const half = width / 2 + 8;
     const x = Math.min(Math.max((b.minX + b.maxX) / 2, half), Math.max(ui.vw - half, half));
     const above = b.minY - 16 - height;
     const below = b.maxY + 16;
-    if (above >= 70) return { x, y: above };
-    if (below + height <= ui.vh - 80) return { x, y: below };
-    return { x, y: 70 };
+    if (above >= 70) return { x, y: above, up: above - height - 6 >= 70 };
+    if (below + height <= ui.vh - 80) return { x, y: below, up: false };
+    return { x, y: 70, up: false };
   });
 </script>
 
@@ -82,6 +96,22 @@
     <button aria-label="Dashed line" title="Dashed line" onclick={() => editor.toggleDash()}><Icon name="dash" size={18} /></button>
     {#if ui.hollow !== null}
       <button class:on={ui.hollow} aria-pressed={ui.hollow} aria-label="Outline only" title="Outline only (no fill)" onclick={() => editor.toggleHollow()}><span class="swatch hollow"></span></button>
+    {/if}
+    {#if ui.corners}
+      <button class:on={cornersOpen} aria-expanded={cornersOpen} aria-label="Corner radius" title="Corner radius" onclick={() => (cornersOpen = !cornersOpen)}><Icon name="corner" size={18} /></button>
+      {#if cornersOpen}
+        <div class="corners panel" class:up={pos.up} role="group" aria-label="Corner radius">
+          <div class="pick">
+            {#each [0, 1, 3, 2] as i (i)}
+              <button class="corner c{i}" class:on={which[i]} aria-pressed={which[i]} aria-label="Change the {cornerNames[i]} corner" title="{cornerNames[i]} corner" onclick={() => (which[i] = !which[i])}><span></span></button>
+            {/each}
+          </div>
+          <div class="sep"></div>
+          {#each CORNERS as c (c)}
+            <button class="text" class:on={radius === c} aria-pressed={radius === c} disabled={!which.some(Boolean)} title="{cornerLabels[c]} radius" onclick={() => editor.setCorners(which, c)}>{cornerLabels[c]}</button>
+          {/each}
+        </div>
+      {/if}
     {/if}
 
     {#if ui.text}
@@ -163,5 +193,59 @@
   .swatch.hollow {
     border-color: currentColor;
     background: transparent;
+  }
+  .corners {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px;
+  }
+  .corners.up {
+    top: auto;
+    bottom: calc(100% + 6px);
+  }
+  .pick {
+    display: grid;
+    grid-template-columns: 16px 16px;
+    gap: 2px;
+  }
+  .corner {
+    min-width: 16px;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border-radius: 3px;
+  }
+  .corner span {
+    width: 8px;
+    height: 8px;
+    border: 0 solid currentColor;
+  }
+  .c0 span {
+    border-top-width: 2px;
+    border-left-width: 2px;
+    border-top-left-radius: 6px;
+  }
+  .c1 span {
+    border-top-width: 2px;
+    border-right-width: 2px;
+    border-top-right-radius: 6px;
+  }
+  .c2 span {
+    border-bottom-width: 2px;
+    border-right-width: 2px;
+    border-bottom-right-radius: 6px;
+  }
+  .c3 span {
+    border-bottom-width: 2px;
+    border-left-width: 2px;
+    border-bottom-left-radius: 6px;
+  }
+  button:disabled {
+    opacity: 0.4;
   }
 </style>
