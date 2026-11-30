@@ -14,8 +14,8 @@ pnpm build      # production build in dist/
 
 | Key | Action |
 | --- | --- |
-| V R O P C D T A | Select, rectangle, ellipse, person, cylinder, document, text, arrow |
-| G | Snap to grid: 20 → 10 → 5 → off (hold Alt while dragging to place freely) |
+| V R O P C D W T A | Select, rectangle, ellipse, person, cylinder, document, window (box with a title bar), text, arrow |
+| G | Snap to grid: 20 → 10 → 5 → off, remembered next time (hold Alt while dragging to place freely) |
 | Enter / double-click | Edit label, or go inside a group. While typing, the toolbar's size, bold, mono and colour apply to the whole label and you keep typing |
 | Esc | Leave the group / clear selection |
 | Tab / Shift+Tab | Next / previous item |

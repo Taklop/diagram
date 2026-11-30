@@ -117,7 +117,7 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
  * renderer feeds this to Path2D and SVG export writes it out as-is, so both
  * draw exactly the same outline.
  */
-export function outlinePath(kind: ShapeKind, w: number, h: number, corners?: Corners): string {
+export function outlinePath(kind: ShapeKind, w: number, h: number, corners?: Corners, head = 0): string {
   switch (kind) {
     case 'rect': {
       const max = Math.min(w, h) / 2;
@@ -149,6 +149,15 @@ export function outlinePath(kind: ShapeKind, w: number, h: number, corners?: Cor
       const f = foldOf(w, h);
       return `M0 0H${r2(w - f)}L${w} ${f}V${h}H0Z` + `M${r2(w - f)} 0V${f}H${w}`;
     }
+    case 'window': {
+      // rounded box with a title bar line `head` down from the top
+      const t = r2(Math.min(8, w / 2, h / 2)), b = r2(Math.min(3, w / 2, h / 2));
+      return (
+        `M${t} 0H${r2(w - t)}A${t} ${t} 0 0 1 ${w} ${t}V${r2(h - b)}A${b} ${b} 0 0 1 ${r2(w - b)} ${h}` +
+        `H${b}A${b} ${b} 0 0 1 0 ${r2(h - b)}V${t}A${t} ${t} 0 0 1 ${t} 0Z` +
+        `M0 ${head}H${w}`
+      );
+    }
     case 'text':
       return '';
   }
@@ -169,6 +178,11 @@ export function foldPath(w: number, h: number): string {
   return `M${r2(w - f)} 0V${f}H${w}Z`;
 }
 
+/** Height of a window's title bar: one line of its label with some room, at most half the window. */
+export function headOf(s: ShapeNode): number {
+  return r2(Math.min(fontOf(s).lh + 10, s.h / 2));
+}
+
 // ---- labels ---------------------------------------------------------------
 
 /** Max line width for a label; text items never wrap. */
@@ -182,6 +196,8 @@ export function labelWidth(s: ShapeNode): number {
 export function labelTop(s: ShapeNode, lines: number): number {
   if (s.type === 'text') return 0;
   if (s.type === 'person') return s.h + 6;
+  // window titles sit in the title bar
+  if (s.type === 'window') return Math.max((headOf(s) - lines * fontOf(s).lh) / 2, 5);
   return (s.h - lines * fontOf(s).lh) / 2;
 }
 

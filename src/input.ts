@@ -15,7 +15,7 @@ type Drag =
   | { kind: 'create'; shape: ShapeKind; start: Point; sp: Point; id: Id | null }
   | { kind: 'text'; p: Point; free: boolean };
 
-const TOOL_KEYS: Record<string, Tool> = { v: 'select', r: 'rect', o: 'ellipse', p: 'person', c: 'cylinder', d: 'document', t: 'text', a: 'arrow' };
+const TOOL_KEYS: Record<string, Tool> = { v: 'select', r: 'rect', o: 'ellipse', p: 'person', c: 'cylinder', d: 'document', w: 'window', t: 'text', a: 'arrow' };
 const ALIGN_KEYS: Record<string, AlignMode> = { KeyA: 'left', KeyC: 'centerX', KeyD: 'right', KeyW: 'top', KeyM: 'middle', KeyS: 'bottom' };
 const CURSORS: Record<Handle, string> = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize' };
 

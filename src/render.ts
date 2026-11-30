@@ -14,6 +14,7 @@ import {
   labelWidth,
   nodeBox,
   foldPath,
+  headOf,
   outlinePath,
   polylineMid,
 } from './geometry';
@@ -161,12 +162,12 @@ export class Renderer {
   }
 
   /** Cached outline of a shape, or of a document's folded flap. */
-  private path(kind: ShapeKind | 'fold', w: number, h: number, corners?: Corners): Path2D {
-    const key = kind + w + ',' + h + (corners?.join('') ?? '');
+  private path(kind: ShapeKind | 'fold', w: number, h: number, corners?: Corners, head = 0): Path2D {
+    const key = kind + w + ',' + h + ',' + head + (corners?.join('') ?? '');
     let p = this.paths.get(key);
     if (!p) {
       if (this.paths.size > 2000) this.paths.clear();
-      p = new Path2D(kind === 'fold' ? foldPath(w, h) : outlinePath(kind, w, h, corners));
+      p = new Path2D(kind === 'fold' ? foldPath(w, h) : outlinePath(kind, w, h, corners, head));
       this.paths.set(key, p);
     }
     return p;
@@ -233,7 +234,7 @@ export class Renderer {
     const ctx = pen.ctx;
     ctx.setTransform(xf.k, 0, 0, xf.k, s.x * xf.k + xf.ox, s.y * xf.k + xf.oy);
     if (s.type !== 'text') {
-      const p = this.path(s.type, s.w, s.h, s.style.corners);
+      const p = this.path(s.type, s.w, s.h, s.style.corners, s.type === 'window' ? headOf(s) : 0);
       if (!s.style.hollow) {
         pen.fill(themeColor(s.style.fill, theme));
         ctx.fill(p);

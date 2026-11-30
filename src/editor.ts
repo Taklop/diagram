@@ -47,6 +47,19 @@ import { INK, type Theme, loadTheme, saveTheme, themeColor } from './theme';
 
 type TextStyle = Pick<Style, 'size' | 'bold' | 'mono'>;
 
+const SNAP_KEY = 'diagram:snap';
+
+/** Saved grid step (20, 10 or 5), or 0 for snap off; 20 when nothing is saved. */
+function loadSnap(): number {
+  try {
+    const v = Number(localStorage.getItem(SNAP_KEY) ?? 20);
+    if ([0, 5, 10, 20].includes(v)) return v;
+  } catch {
+    // storage blocked: use the default
+  }
+  return 20;
+}
+
 export type Tool = 'select' | ShapeKind | 'arrow';
 
 export interface Camera {
@@ -114,11 +127,11 @@ export class Editor {
   cam: Camera = { x: -80, y: -80, z: 1 };
   vw = 0;
   vh = 0;
-  /** Grid step: 20, 10 or 5. */
-  grid = 20;
+  /** Grid step: 20, 10 or 5. Remembered with snap on/off between visits. */
+  grid = loadSnap() || 20;
 
   tool: Tool = 'select';
-  snap = true;
+  snap = loadSnap() > 0;
   selection = new Set<Id>();
   /** The group we're editing inside, or null for the canvas. */
   scope: Id | null = null;
@@ -419,6 +432,11 @@ export class Editor {
     else if (this.grid > 5) this.grid = this.grid === 20 ? 10 : 5;
     else this.snap = false;
     this.showToast(this.snap ? `Snap to grid: ${this.grid}` : 'Snap to grid off');
+    try {
+      localStorage.setItem(SNAP_KEY, String(this.snap ? this.grid : 0));
+    } catch {
+      // not worth bothering the user about
+    }
     this.request(true);
   }
 

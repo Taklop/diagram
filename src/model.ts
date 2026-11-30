@@ -1,5 +1,5 @@
 export type Id = string;
-export type ShapeKind = 'rect' | 'ellipse' | 'person' | 'cylinder' | 'document' | 'text';
+export type ShapeKind = 'rect' | 'ellipse' | 'person' | 'cylinder' | 'document' | 'window' | 'text';
 
 export type TextSize = 's' | 'm' | 'l' | 'xl';
 export const TEXT_SIZES: readonly TextSize[] = ['s', 'm', 'l', 'xl'];
@@ -72,7 +72,7 @@ export interface ArrowNode extends Base {
 export type Node = ShapeNode | GroupNode | ArrowNode;
 export type NodePatch = Partial<ShapeNode> | Partial<ArrowNode> | Partial<GroupNode>;
 
-export const SHAPE_KINDS: readonly ShapeKind[] = ['rect', 'ellipse', 'person', 'cylinder', 'document', 'text'];
+export const SHAPE_KINDS: readonly ShapeKind[] = ['rect', 'ellipse', 'person', 'cylinder', 'document', 'window', 'text'];
 
 export const DEFAULT_SIZE: Record<ShapeKind, [number, number]> = {
   rect: [160, 80],
@@ -80,6 +80,7 @@ export const DEFAULT_SIZE: Record<ShapeKind, [number, number]> = {
   person: [60, 80],
   cylinder: [120, 100],
   document: [80, 100],
+  window: [160, 120],
   text: [20, 21],
 };
 

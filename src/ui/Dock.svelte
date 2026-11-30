@@ -12,6 +12,7 @@
     { tool: 'person', key: 'P', label: 'Person', icon: 'person' },
     { tool: 'cylinder', key: 'C', label: 'Cylinder', icon: 'cylinder' },
     { tool: 'document', key: 'D', label: 'Document', icon: 'document' },
+    { tool: 'window', key: 'W', label: 'Window', icon: 'window' },
     { tool: 'text', key: 'T', label: 'Text', icon: 'text', gap: true },
     { tool: 'arrow', key: 'A', label: 'Arrow', icon: 'arrow', gap: true },
   ];
