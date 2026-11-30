@@ -172,11 +172,21 @@ export function pickFile(accept: string): Promise<File | null> {
 
 // ---- diagram files ----------------------------------------------------------
 
-/** A diagram file on disk. `handle` is null where the browser can't write files back (Firefox, Safari). */
+/** A file on disk. `handle` is null where the browser can't write files back (Firefox, Safari). */
 export interface DiagramFile {
   name: string;
   handle: FileSystemFileHandle | null;
 }
+
+/** What a saved file holds, for the save dialog's file type and the name's extension. */
+export interface FileKind {
+  description: string;
+  mime: string;
+  ext: string;
+}
+export const JSON_FILE: FileKind = { description: 'Diagram', mime: 'application/json', ext: '.json' };
+export const SVG_FILE: FileKind = { description: 'SVG image', mime: 'image/svg+xml', ext: '.svg' };
+export const PNG_FILE: FileKind = { description: 'PNG image', mime: 'image/png', ext: '.png' };
 
 // File System Access API: Chromium only, and not in TypeScript's DOM types yet.
 type Pickers = {
@@ -184,38 +194,37 @@ type Pickers = {
   showOpenFilePicker?: (o: object) => Promise<FileSystemFileHandle[]>;
 };
 const pickers = () => (typeof window === 'undefined' ? {} : (window as unknown as Pickers));
-const TYPES = [{ description: 'Diagram', accept: { 'application/json': ['.json'] } }];
+const typesOf = (k: FileKind) => [{ description: k.description, accept: { [k.mime]: [k.ext] } }];
 const cancelled = (e: unknown) => (e as Error).name === 'AbortError';
 
-const withJson = (name: string) => (/\.json$/i.test(name) ? name : `${name}.json`);
+/** `name` ending in the kind's extension. */
+export const withExt = (name: string, k: FileKind) => (name.toLowerCase().endsWith(k.ext) ? name : name + k.ext);
 
-/** Write `text` to the file, or download it under the file's name when it can't be written to. */
-export async function writeFile(file: DiagramFile, text: string): Promise<void> {
-  if (!file.handle) return download(text, file.name, 'application/json');
+/** Write to the file, or download it under the file's name when it can't be written to. */
+export async function writeFile(file: DiagramFile, data: Blob | string, kind: FileKind): Promise<void> {
+  if (!file.handle) return download(data, file.name, kind.mime);
   const w = await file.handle.createWritable();
-  await w.write(text);
+  await w.write(data);
   await w.close();
 }
 
-/** Ask for a name (and place, where the browser allows) and save there; null when cancelled. */
-export async function saveFileAs(text: string, suggested: string): Promise<DiagramFile | null> {
+/**
+ * Ask where to save (a name, and a folder where the browser allows); null when cancelled.
+ * Call it straight from the click, before any slow work, so the browser still lets the dialog open.
+ */
+export async function pickSaveFile(suggested: string, kind: FileKind): Promise<DiagramFile | null> {
   const { showSaveFilePicker } = pickers();
-  let file: DiagramFile;
   if (showSaveFilePicker) {
     try {
-      const handle = await showSaveFilePicker({ suggestedName: suggested, types: TYPES });
-      file = { name: handle.name, handle };
+      const handle = await showSaveFilePicker({ suggestedName: withExt(suggested, kind), types: typesOf(kind) });
+      return { name: handle.name, handle };
     } catch (e) {
       if (cancelled(e)) return null;
       throw e;
     }
-  } else {
-    const name = prompt('Save diagram as', suggested)?.trim();
-    if (!name) return null;
-    file = { name: withJson(name), handle: null };
   }
-  await writeFile(file, text);
-  return file;
+  const name = prompt(`Save ${kind.description.toLowerCase()} as`, withExt(suggested, kind))?.trim();
+  return name ? { name: withExt(name, kind), handle: null } : null;
 }
 
 /** Pick a diagram file to open; null when cancelled. */
@@ -223,7 +232,7 @@ export async function openFile(): Promise<{ file: DiagramFile; text: string } | 
   const { showOpenFilePicker } = pickers();
   if (showOpenFilePicker) {
     try {
-      const [handle] = await showOpenFilePicker({ types: TYPES });
+      const [handle] = await showOpenFilePicker({ types: typesOf(JSON_FILE) });
       return { file: { name: handle.name, handle }, text: await (await handle.getFile()).text() };
     } catch (e) {
       if (cancelled(e)) return null;

@@ -40,7 +40,21 @@ import {
 } from './geometry';
 import * as ops from './ops';
 import { type AlignMode, type Guide, alignDeltas, distributeDeltas, gridSnap } from './snap';
-import { type DiagramFile, download, loadLocal, openFile, parseDoc, saveFileAs, saveLocal, serialize, toSVG, writeFile } from './io';
+import {
+  type DiagramFile,
+  JSON_FILE,
+  PNG_FILE,
+  SVG_FILE,
+  docBox,
+  loadLocal,
+  openFile,
+  parseDoc,
+  pickSaveFile,
+  saveLocal,
+  serialize,
+  toSVG,
+  writeFile,
+} from './io';
 import { benchNodes } from './bench';
 import type { Renderer } from './render';
 import { INK, type Theme, loadTheme, saveTheme, themeColor } from './theme';
@@ -907,12 +921,13 @@ export class Editor {
     }
   }
 
-  /** Save as a JSON file, asking for its name. */
+  /** Save as a JSON file, asking for its name; Save changes then writes back to it. */
   async exportJSON(): Promise<void> {
     try {
-      const text = serialize(this.store);
-      const file = await saveFileAs(text, this.file?.name ?? 'diagram.json');
+      const file = await pickSaveFile(this.file?.name ?? 'diagram', JSON_FILE);
       if (!file) return;
+      const text = serialize(this.store);
+      await writeFile(file, text, JSON_FILE);
       this.linkFile(file, text);
       this.showToast(`Saved ${file.name}`);
     } catch (e) {
@@ -925,7 +940,7 @@ export class Editor {
     if (!this.file) return this.exportJSON();
     try {
       const text = serialize(this.store);
-      await writeFile(this.file, text);
+      await writeFile(this.file, text, JSON_FILE);
       this.linkFile(this.file, text);
       this.showToast(`Saved ${this.file.name}`);
     } catch (e) {
@@ -945,23 +960,21 @@ export class Editor {
     return this.file?.name.replace(/\.json$/i, '') || 'diagram';
   }
 
-  /** Leaves to export: the selection's, or undefined for everything. */
-  private exported(selection: boolean): { only?: ReadonlySet<Id>; name: string } {
-    return selection ? { only: this.targets(), name: `${this.baseName}-selection` } : { name: this.baseName };
-  }
-
-  exportSVG(selection = false): void {
+  /** Save everything, or only the selection, as an SVG or PNG image, asking for its name. */
+  async exportImage(format: 'svg' | 'png', selection = false): Promise<void> {
+    const only = selection ? this.targets() : undefined;
     const r = this.r;
-    const { only, name } = this.exported(selection);
-    const svg = r && toSVG(this.store, (t, f, w) => r.wrap(t, f, w), this.theme, only);
-    if (svg) download(svg, `${name}.svg`, 'image/svg+xml');
-    else this.showToast('Nothing to export');
-  }
-
-  async exportPNG(selection = false): Promise<void> {
-    const { only, name } = this.exported(selection);
-    const blob = await this.r?.toPNG(2, only);
-    if (blob) download(blob, `${name}.png`, 'image/png');
-    else this.showToast('Nothing to export');
+    if (!r || !docBox(this.store, only)) return this.showToast('Nothing to export');
+    const kind = format === 'svg' ? SVG_FILE : PNG_FILE;
+    try {
+      const file = await pickSaveFile(selection ? `${this.baseName}-selection` : this.baseName, kind);
+      if (!file) return;
+      const data = format === 'svg' ? toSVG(this.store, (t, f, w) => r.wrap(t, f, w), this.theme, only) : await r.toPNG(2, only);
+      if (!data) return this.showToast('Nothing to export');
+      await writeFile(file, data, kind);
+      this.showToast(`Saved ${file.name}`);
+    } catch (e) {
+      this.showToast(`Could not save: ${(e as Error).message}`);
+    }
   }
 }

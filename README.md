@@ -38,9 +38,9 @@ Pan with Space-drag, the middle mouse button or scrolling; zoom with Ctrl/⌘ + 
 
 Text is Roboto. The selection toolbar sets the text size (S, M, L, XL), regular or bold, and Roboto Mono; makes shapes outline only (no fill, and only the outline is clickable, so items inside stay selectable); sets rectangle corner radii (none, S, M, L) for all corners or the ones you pick; and routes arrows straight, elbowed, or as a U round one side (←, →, ↑, ↓), for arrows that leave and re-enter on the same side. The sun/moon button switches between the light and dark theme; the dark theme shows the same colours with their lightness flipped, and SVG/PNG exports use the theme you're in.
 
-Export ▸ JSON asks for a file name. After importing or exporting a JSON file, the top bar shows its name, and a Save changes button appears whenever the diagram differs from what's in the file. In Chrome and Edge it writes straight back to that file; other browsers can't write to files, so it downloads the file again under the same name. Dropping a JSON file on the canvas imports it too.
+Every export (JSON, SVG, PNG) asks for a file name: Chrome and Edge show the save dialog, other browsers a name prompt. After importing or exporting a JSON file, the top bar shows its name, and a Save changes button appears whenever the diagram differs from what's in the file. In Chrome and Edge it writes straight back to that file; other browsers can't write to files, so it downloads the file again under the same name. Dropping a JSON file on the canvas imports it too.
 
-Export ▸ SVG / PNG saves everything; with something selected, the menu also offers SVG and PNG of just the selection (cropped to it, named `…-selection`).
+Export ▸ SVG / PNG saves everything; with something selected, the menu also offers SVG and PNG of just the selection (cropped to it, suggested name `…-selection`).
 
 ## How it's built
 
