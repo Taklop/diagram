@@ -212,7 +212,7 @@ export function attachInput(ed: Editor, el: HTMLElement): () => void {
       }
 
       case 'resize': {
-        const b = resizeBox(d.orig, d.handle, snapPt(p, e.altKey));
+        const b = resizeBox(d.orig, d.handle, snapPt(p, e.altKey), 10, e.ctrlKey || e.metaKey);
         store.update(d.id, { x: b.minX, y: b.minY, w: b.maxX - b.minX, h: b.maxY - b.minY });
         store.emit();
         break;

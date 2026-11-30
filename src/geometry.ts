@@ -242,13 +242,23 @@ export function handlePoint(b: Box, h: Handle): Point {
   return { x, y };
 }
 
-export function resizeBox(b: Box, h: Handle, p: Point, min = 10): Box {
+/** `keepRatio`: scale evenly, anchored at the opposite corner or edge, so the aspect ratio stays the same. */
+export function resizeBox(b: Box, h: Handle, p: Point, min = 10, keepRatio = false): Box {
   const r = { ...b };
   if (h.includes('w')) r.minX = Math.min(p.x, b.maxX - min);
   if (h.includes('e')) r.maxX = Math.max(p.x, b.minX + min);
   if (h.includes('n')) r.minY = Math.min(p.y, b.maxY - min);
   if (h.includes('s')) r.maxY = Math.max(p.y, b.minY + min);
-  return r;
+  if (!keepRatio) return r;
+  const w = b.maxX - b.minX, ht = b.maxY - b.minY;
+  const sx = (r.maxX - r.minX) / w, sy = (r.maxY - r.minY) / ht;
+  const horiz = h.includes('e') || h.includes('w'), vert = h.includes('n') || h.includes('s');
+  // corners follow whichever side was dragged further; edges follow their own axis
+  const s = Math.max(horiz && vert ? Math.max(sx, sy) : horiz ? sx : sy, min / Math.min(w, ht));
+  const nw = w * s, nh = ht * s;
+  const minX = h.includes('w') ? b.maxX - nw : h.includes('e') ? b.minX : (b.minX + b.maxX - nw) / 2;
+  const minY = h.includes('n') ? b.maxY - nh : h.includes('s') ? b.minY : (b.minY + b.maxY - nh) / 2;
+  return { minX, minY, maxX: minX + nw, maxY: minY + nh };
 }
 
 // ---- arrows ---------------------------------------------------------------
