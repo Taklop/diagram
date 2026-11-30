@@ -31,18 +31,23 @@
 
   const show = $derived(!!ui.selBox && !ui.interacting && !ui.editing && ui.tool === 'select');
   let width = $state(480);
+  let height = $state(44);
+  /** Above the selection, else below it, so the bar never covers its resize handles; top of the canvas when neither fits. */
   const pos = $derived.by(() => {
     const b = ui.selBox;
     if (!b) return { x: 0, y: 0 };
     const half = width / 2 + 8;
     const x = Math.min(Math.max((b.minX + b.maxX) / 2, half), Math.max(ui.vw - half, half));
-    const above = b.minY - 60;
-    return { x, y: above > 70 ? above : b.maxY + 16 };
+    const above = b.minY - 16 - height;
+    const below = b.maxY + 16;
+    if (above >= 70) return { x, y: above };
+    if (below + height <= ui.vh - 80) return { x, y: below };
+    return { x, y: 70 };
   });
 </script>
 
 {#if show}
-  <div class="bar panel" bind:offsetWidth={width} style:left="{pos.x}px" style:top="{pos.y}px" role="toolbar" aria-label="Selection">
+  <div class="bar panel" bind:offsetWidth={width} bind:offsetHeight={height} style:left="{pos.x}px" style:top="{pos.y}px" role="toolbar" aria-label="Selection">
     {#if ui.selCount >= 2}
       {#each aligns as a (a.mode)}
         <button aria-label={a.label} title={a.label} onclick={() => editor.align(a.mode)}><Icon name={a.icon} size={18} /></button>
@@ -109,6 +114,7 @@
     padding: 4px;
     white-space: nowrap;
     flex-wrap: wrap;
+    width: max-content;
     max-width: calc(100vw - 16px);
     box-sizing: border-box;
   }

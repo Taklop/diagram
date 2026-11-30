@@ -75,6 +75,7 @@ export interface UIState {
   snap: boolean;
   zoom: number;
   vw: number;
+  vh: number;
   selCount: number;
   selBox: Box | null;
   hasGroup: boolean;
@@ -232,6 +233,7 @@ export class Editor {
       snap: this.snap,
       zoom: this.cam.z,
       vw: this.vw,
+      vh: this.vh,
       selCount: this.selection.size,
       selBox: sb ? this.screenBox(sb) : null,
       hasGroup,
