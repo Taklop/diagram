@@ -18,6 +18,8 @@ pnpm build      # production build in dist/
 | G | Snap to grid: 20 → 10 → 5 → off, remembered next time (hold Alt while dragging to place freely) |
 | Enter / double-click | Edit label, or go inside a group. While typing, the toolbar's size, bold, mono and colour apply to the whole label and you keep typing |
 | Esc | Leave the group / clear selection |
+| Delete / Backspace | Delete the selection |
+| Shift+click, drag on empty canvas | Add to / remove from the selection, select everything in the box |
 | Tab / Shift+Tab | Next / previous item |
 | Ctrl/⌘ G, Ctrl/⌘ Shift G | Group, ungroup (with several groups or groups inside groups selected, the toolbar's Ungroup all frees everything) |
 | ] / [ | Forward / backward within the current level |
@@ -27,7 +29,7 @@ pnpm build      # production build in dist/
 | Alt+T | New tab |
 | Alt+1 … 9 | Switch to tab 1 … 9 |
 | Arrows (Shift) | Nudge 1px (one grid step) |
-| Ctrl/⌘ Z, Shift Z, D, C, V, A | Undo, redo, duplicate, copy, paste, select all |
+| Ctrl/⌘ Z, Shift Z (or Y), D, C, X, V, A | Undo, redo, duplicate, copy, cut, paste, select all |
 | Ctrl/⌘ S | Save changes to the JSON file you imported or exported (asks for a name the first time) |
 | Ctrl Alt C | Copy the selection (or everything) to the clipboard: P or Enter for a 2× PNG, S for SVG |
 | Ctrl/⌘ Shift . / Ctrl/⌘ Shift , | Text size up / down (S, M, L, XL) |
@@ -35,7 +37,8 @@ pnpm build      # production build in dist/
 | Ctrl/⌘ + drag a resize handle | Resize keeping the proportions (shapes and whole groups) |
 | Drag the bar on an elbow or U arrow's segment | Slide that segment to route round things; pick the route again to reset it |
 | Ctrl/⌘ + drag an arrow end | Place it exactly: no grid, no attaching to shapes |
-| Ctrl/⌘ 0, Shift+1 | 100% zoom, fit everything |
+| Ctrl/⌘ 0, Ctrl/⌘ + / −, Shift+1, Shift+2 | 100% zoom, zoom in / out, fit everything, fit the selection |
+| ? | Keys and help (also the ? button at the bottom left) |
 
 Pan with Space-drag, the middle mouse button or scrolling; zoom with Ctrl/⌘ + scroll or pinch.
 

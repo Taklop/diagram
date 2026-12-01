@@ -8,6 +8,7 @@
   import TopBar from './TopBar.svelte';
   import Zoom from './Zoom.svelte';
   import TextEditor from './TextEditor.svelte';
+  import Help from './Help.svelte';
 
   const editor = new Editor();
   // The diagram itself never enters Svelte state; only this small snapshot does.
@@ -58,7 +59,7 @@
   {#if ui.empty}
     <div class="hint">
       <p>Press <b>R</b> for a rectangle, <b>A</b> for an arrow, or double-click to type.</p>
-      <span>Space-drag or scroll to pan · Ctrl/⌘ + scroll to zoom · hold Alt to place freely</span>
+      <span>Space-drag, middle-drag or scroll to pan · Ctrl/⌘ + scroll to zoom · hold Alt to place freely · ? for all keys</span>
     </div>
   {/if}
 
@@ -78,6 +79,7 @@
 
   <Dock {editor} {ui} />
   <Zoom {editor} {ui} />
+  <Help />
 </div>
 
 <style>
