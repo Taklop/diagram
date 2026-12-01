@@ -4,6 +4,12 @@
 
   let { editor, ui }: { editor: Editor; ui: UIState } = $props();
   let menu = $state(false);
+  let exportEl: HTMLDivElement;
+
+  /** Clicking, scrolling or panning anywhere outside the Export menu closes it. */
+  function closeOutside(e: Event) {
+    if (menu && !exportEl.contains(e.target as globalThis.Node)) menu = false;
+  }
   /** id of the tab whose name is being edited */
   let renaming = $state<string | null>(null);
 
@@ -32,6 +38,12 @@
   );
 </script>
 
+<svelte:window
+  onpointerdowncapture={closeOutside}
+  onwheelcapture={closeOutside}
+  onkeydown={(e) => menu && e.key === 'Escape' && (menu = false)}
+/>
+
 <div class="file panel">
   <div class="logo" aria-hidden="true">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25">
@@ -43,11 +55,12 @@
   <div class="tabs" role="tablist" aria-label="Diagrams">
     {#each ui.tabs as t (t.id)}
       <div class="tab" class:on={t.id === ui.activeTab} role="tab" tabindex="0" aria-selected={t.id === ui.activeTab}
-        title="{t.name}{t.dirty ? ' · unsaved changes' : ''} · double-click to rename"
+        title="{t.name}{t.dirty ? ' · unsaved changes' : ''} · double-click or right-click to rename"
         onmousedown={(e) => e.button === 1 && (e.preventDefault(), editor.closeTab(t.id))}
         onclick={() => editor.switchTab(t.id)}
         onkeydown={(e) => e.key === 'Enter' && e.target === e.currentTarget && editor.switchTab(t.id)}
         ondblclick={() => (renaming = t.id)}
+        oncontextmenu={(e) => renaming !== t.id && (e.preventDefault(), (renaming = t.id))}
       >
         {#if renaming === t.id}
           <input class="rename" value={t.name} use:focusSelect
@@ -83,7 +96,7 @@
   {#if ui.fileDirty}
     <button class="btn save" title="Save to {ui.fileName} ({MOD}S)" onclick={() => editor.saveFile()}>Save changes</button>
   {/if}
-  <div class="export">
+  <div class="export" bind:this={exportEl}>
     <button class="btn primary" aria-expanded={menu} onclick={() => (menu = !menu)}>Export</button>
     {#if menu}
       <div class="menu panel" role="menu">
