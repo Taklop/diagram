@@ -1,6 +1,6 @@
 # diagram
 
-A minimal diagram editor that runs entirely in the browser. Infinite canvas, a handful of shapes, arrows, snap to grid, groups, and JSON / SVG / PNG export. No server.
+A minimal diagram editor that runs entirely in the browser. Infinite canvas, a handful of shapes, arrows, snap to grid, groups, tabs, and JSON / SVG / PNG / zip export. No server.
 
 ```
 pnpm install
@@ -24,6 +24,8 @@ pnpm build      # production build in dist/
 | Shift+] / Shift+[ | Front / back of the current level |
 | Alt+A C D / W M S | Align left, centre, right / top, middle, bottom |
 | Alt+H / Alt+V | Space evenly across / down |
+| Alt+T | New tab |
+| Alt+1 … 9 | Switch to tab 1 … 9 |
 | Arrows (Shift) | Nudge 1px (one grid step) |
 | Ctrl/⌘ Z, Shift Z, D, C, V, A | Undo, redo, duplicate, copy, paste, select all |
 | Ctrl/⌘ S | Save changes to the JSON file you imported or exported (asks for a name the first time) |
@@ -39,7 +41,9 @@ Pan with Space-drag, the middle mouse button or scrolling; zoom with Ctrl/⌘ + 
 
 Text is Roboto. The selection toolbar sets the text size (S, M, L, XL), regular or bold, and Roboto Mono; makes shapes outline only (no fill, and only the outline is clickable, so items inside stay selectable); sets rectangle corner radii (none, S, M, L) for all corners or the ones you pick; and routes arrows straight, elbowed, or as a U round one side (←, →, ↑, ↓), for arrows that leave and re-enter on the same side. The sun/moon button switches between the light and dark theme; the dark theme shows the same colours with their lightness flipped, and SVG/PNG exports use the theme you're in.
 
-Every export (JSON, SVG, PNG) asks for a file name: Chrome and Edge show the save dialog, other browsers a name prompt. After importing or exporting a JSON file, the top bar shows its name, and a Save changes button appears whenever the diagram differs from what's in the file. In Chrome and Edge it writes straight back to that file; other browsers can't write to files, so it downloads the file again under the same name. Dropping a JSON file on the canvas imports it too.
+Every export (JSON, SVG, PNG, zip) asks for a file name: Chrome and Edge show the save dialog, other browsers a name prompt. After importing or exporting a JSON file, its tab takes the file's name, and a Save changes button appears whenever the diagram differs from what's in the file (the tab shows a dot). In Chrome and Edge it writes straight back to that file; other browsers can't write to files, so it downloads the file again under the same name.
+
+Each diagram lives in its own tab in the top bar: + or Alt+T opens a new one, double-click a tab to rename it, × or middle-click closes it (asking first if it isn't saved to a file). Only the open tab is loaded and drawn; the others wait in the browser's storage, keeping their view and undo history. Import accepts several JSON files at once, or zips of them, and dropping files on the canvas works the same: every diagram opens in its own tab (an empty, unsaved tab is reused). Export ▸ Zip… saves every tab as a JSON file in one zip, which Import opens back into tabs.
 
 Export ▸ SVG / PNG saves everything; with something selected, the menu also offers SVG and PNG of just the selection (cropped to it, suggested name `…-selection`). Copy PNG / Copy SVG (everything, or the selection) put the same image on the clipboard instead, ready to paste into a document or chat. Copy SVG puts the markup on the clipboard as text, and as an SVG image where the browser supports it.
 

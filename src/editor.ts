@@ -12,6 +12,7 @@ import {
   type ArrowNode,
   type End,
   type Id,
+  type History,
   type Node,
   type Point,
   type ShapeKind,
@@ -43,18 +44,27 @@ import { type AlignMode, type Guide, alignDeltas, distributeDeltas, gridSnap } f
 import {
   type DiagramFile,
   JSON_FILE,
+  type OpenedDoc,
   PNG_FILE,
   SVG_FILE,
+  ZIP_FILE,
   docBox,
-  loadLocal,
-  openFile,
+  loadDoc,
+  loadDocText,
+  loadTabs,
+  openFiles,
   parseDoc,
   pickSaveFile,
-  saveLocal,
+  readDocs,
+  removeDoc,
+  saveDoc,
+  saveTabs,
   serialize,
+  serializeNodes,
   toSVG,
   writeFile,
 } from './io';
+import { zip } from './zip';
 import { benchNodes } from './bench';
 import type { Renderer } from './render';
 import { INK, type Theme, loadTheme, saveTheme, themeColor } from './theme';
@@ -125,6 +135,9 @@ export interface UIState {
   /** name of the linked file, and whether the diagram has changed since it was last saved there */
   fileName: string | null;
   fileDirty: boolean;
+  /** the open diagrams, in order; `dirty`: changed since last saved to its file */
+  tabs: { id: string; name: string; dirty: boolean }[];
+  activeTab: string;
   frameMs: number | null;
   theme: Theme;
   /** Text settings shared by everything selected; size is null when they differ. */
@@ -145,6 +158,32 @@ export type HandleHit =
 
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 export const MOD = isMac ? '⌘' : 'Ctrl+';
+
+/** One open diagram. */
+interface Tab {
+  id: string;
+  name: string;
+  /** The diagram while the tab is in the background; null while it's open (the store holds it) or not yet read from storage. */
+  nodes: Node[] | null;
+  history: History | null;
+  /** null: fit everything in view when the tab opens */
+  cam: Camera | null;
+  /** The file last imported or exported, its text as last read or written, and whether the diagram differs from it. */
+  file: DiagramFile | null;
+  fileText: string;
+  fileDirty: boolean;
+}
+
+const blankTab = (name: string, nodes: Node[] | null = []): Tab => ({
+  id: ops.newId(),
+  name,
+  nodes,
+  history: null,
+  cam: null,
+  file: null,
+  fileText: '',
+  fileDirty: false,
+});
 
 export class Editor {
   readonly store = new Store();
@@ -179,14 +218,15 @@ export class Editor {
   private uiListeners = new Set<(s: UIState) => void>();
   private toastTimer = 0;
   private saveTimer = 0;
-  /** The file last imported or exported, and its text as last read or written. */
-  private file: DiagramFile | null = null;
-  private fileText = '';
-  private fileDirty = false;
+  /** Open diagrams. Only the active one is in the store, indexed and drawn; the rest wait as plain data. */
+  tabs: Tab[];
+  private tab: Tab;
   private pasteCount = 0;
   private lastPaste = '';
 
   constructor() {
+    this.tab = blankTab('Untitled');
+    this.tabs = [this.tab];
     this.store.subscribe(() => {
       for (const id of this.selection) if (!this.store.get(id)) this.selection.delete(id);
       if (this.scope && !this.store.get(this.scope)) this.scope = null;
@@ -211,8 +251,12 @@ export class Editor {
       this.zoomToFit();
       return;
     }
-    const saved = loadLocal();
-    if (saved) this.store.load(saved);
+    const index = loadTabs();
+    if (index) {
+      this.tabs = index.tabs.map((t) => ({ ...blankTab(t.name, null), id: t.id, cam: t.cam }));
+      this.tab = this.tabs.find((t) => t.id === index.active) ?? this.tabs[0];
+    }
+    this.bringOut(this.tab);
   }
 
   // ---- render / UI plumbing ----------------------------------------------
@@ -314,8 +358,10 @@ export class Editor {
       interacting: this.interacting,
       empty: this.store.size === 0,
       saved: this.saved,
-      fileName: this.file?.name ?? null,
-      fileDirty: this.fileDirty,
+      fileName: this.tab.file?.name ?? null,
+      fileDirty: this.tab.fileDirty,
+      tabs: this.tabs.map((t) => ({ id: t.id, name: t.name, dirty: t.fileDirty })),
+      activeTab: this.tab.id,
       frameMs: this.bench ? this.frameMs : null,
       theme: this.theme,
       text,
@@ -339,13 +385,102 @@ export class Editor {
     if (this.bench) return;
     this.saved = false;
     clearTimeout(this.saveTimer);
-    this.saveTimer = window.setTimeout(() => {
-      const json = serialize(this.store);
-      this.saved = saveLocal(json);
-      if (!this.saved) this.showToast('Could not save in the browser (storage full?)');
-      this.fileDirty = !!this.file && json !== this.fileText;
-      this.notify();
-    }, 400);
+    this.saveTimer = window.setTimeout(() => this.saveNow(), 400);
+  }
+
+  /** Write the open diagram to the browser's storage now. */
+  private saveNow(): void {
+    clearTimeout(this.saveTimer);
+    const json = serialize(this.store);
+    this.saved = saveDoc(this.tab.id, json);
+    if (!this.saved) this.showToast('Could not save in the browser (storage full?)');
+    this.tab.fileDirty = !!this.tab.file && json !== this.tab.fileText;
+    this.notify();
+  }
+
+  // ---- tabs ---------------------------------------------------------------
+
+  /** Remember the tabs, their order and cameras, and which one is open. */
+  private saveIndex(): void {
+    if (this.bench) return;
+    const tabs = this.tabs.map((t) => ({ id: t.id, name: t.name, cam: t === this.tab ? { ...this.cam } : t.cam }));
+    saveTabs({ active: this.tab.id, tabs });
+  }
+
+  /** Take the open diagram out of the store, with its undo history and camera, before another tab opens. */
+  private putAway(): void {
+    this.stopEditing();
+    this.copyPrompt = false;
+    if (!this.saved) this.saveNow();
+    const t = this.tab;
+    t.nodes = [...this.store.values()];
+    t.history = this.store.history();
+    t.cam = { ...this.cam };
+  }
+
+  /** Make `t` the open tab: its diagram goes into the store (read from the browser's storage the first time). */
+  private bringOut(t: Tab): void {
+    this.tab = t;
+    this.scope = null;
+    this.selection.clear();
+    this.hover = null;
+    this.store.load(t.nodes ?? loadDoc(t.id), t.history ?? undefined);
+    t.nodes = null;
+    t.history = null;
+    this.cam = t.cam ? { ...t.cam } : { x: -80, y: -80, z: 1 };
+    if (!t.cam) this.zoomToFit();
+    this.saveIndex();
+    this.request(true);
+  }
+
+  switchTab(id: string): void {
+    const t = this.tabs.find((x) => x.id === id);
+    if (!t || t === this.tab) return;
+    this.putAway();
+    this.bringOut(t);
+  }
+
+  /** Open the tab at `i` (0-based) if there is one. */
+  switchToIndex(i: number): void {
+    const t = this.tabs[i];
+    if (t) this.switchTab(t.id);
+  }
+
+  newTab(): void {
+    this.putAway();
+    const names = new Set(this.tabs.map((t) => t.name));
+    let name = 'Untitled';
+    for (let k = 2; names.has(name); k++) name = `Untitled ${k}`;
+    const t = blankTab(name);
+    this.tabs.splice(this.tabs.indexOf(this.tab) + 1, 0, t);
+    this.bringOut(t);
+  }
+
+  renameTab(id: string, name: string): void {
+    const t = this.tabs.find((x) => x.id === id);
+    if (!t || !name.trim()) return;
+    t.name = name.trim();
+    this.saveIndex();
+    this.notify();
+  }
+
+  /** Close a tab, asking first when that would lose a diagram that isn't saved to a file. */
+  closeTab(id: string): void {
+    const i = this.tabs.findIndex((x) => x.id === id);
+    if (i < 0) return;
+    const t = this.tabs[i];
+    const open = t === this.tab;
+    if (open && !this.saved) this.saveNow();
+    const count = open ? this.store.size : (t.nodes ?? loadDoc(t.id)).length;
+    if (count && (!t.file || t.fileDirty) && !confirm(`Close "${t.name}"? Its diagram isn't saved to a file and will be gone.`)) return;
+    this.tabs.splice(i, 1);
+    removeDoc(t.id);
+    if (!this.tabs.length) this.tabs.push(blankTab('Untitled'));
+    if (open) {
+      this.stopEditing();
+      this.bringOut(this.tabs[Math.min(i, this.tabs.length - 1)]);
+    } else this.saveIndex();
+    this.notify();
   }
 
   // ---- camera -------------------------------------------------------------
@@ -899,36 +1034,82 @@ export class Editor {
 
   // ---- files --------------------------------------------------------------
 
-  /** Load a diagram; `file` is where it came from, so changes can be saved back to it. */
-  importText(text: string, file: DiagramFile | null = null): void {
-    try {
-      const nodes = parseDoc(text);
-      this.stopEditing();
-      this.scope = null;
-      this.selection.clear();
-      this.bench = false;
-      this.store.load(nodes);
-      this.linkFile(file);
-      this.zoomToFit();
-      this.showToast(`Opened ${file?.name ?? 'diagram'} (${nodes.length} items)`);
-    } catch (e) {
-      this.showToast(`Could not import: ${(e as Error).message}`);
+  /**
+   * Open diagrams, each in its own tab after the open one (or in place of it, when it's an empty, unsaved tab).
+   * A diagram from a JSON file stays linked to it, so Save changes writes back there.
+   */
+  openDocs(docs: readonly OpenedDoc[]): void {
+    const opened: Tab[] = [];
+    const failed: string[] = [];
+    for (const d of docs) {
+      try {
+        const nodes = parseDoc(d.text);
+        const t = blankTab(d.name.replace(/\.json$/i, ''), nodes);
+        t.file = d.file;
+        t.fileText = d.file ? serializeNodes(nodes) : '';
+        opened.push(t);
+      } catch (e) {
+        failed.push(`${d.name}: ${(e as Error).message}`);
+      }
+    }
+    if (failed.length) this.showToast(`Could not open ${failed.join('; ')}`);
+    else if (!docs.length) this.showToast('No diagrams found');
+    if (!opened.length) return;
+    this.putAway();
+    const cur = this.tab;
+    const replace = !cur.file && cur.nodes!.length === 0;
+    this.tabs.splice(this.tabs.indexOf(cur) + (replace ? 0 : 1), replace ? 1 : 0, ...opened);
+    if (replace) removeDoc(cur.id);
+    if (!this.bench) for (const t of opened.slice(1)) saveDoc(t.id, serializeNodes(t.nodes!));
+    this.bringOut(opened[0]);
+    if (!failed.length) {
+      this.showToast(opened.length === 1 ? `Opened ${opened[0].name} (${this.store.size} items)` : `Opened ${opened.length} diagrams`);
     }
   }
 
-  async openFile(): Promise<void> {
+  /** Import: pick JSON files or zips; every diagram opens in its own tab. */
+  async openFiles(): Promise<void> {
     try {
-      const r = await openFile();
-      if (r) this.importText(r.text, r.file);
+      this.openDocs(await openFiles());
     } catch (e) {
       this.showToast(`Could not open: ${(e as Error).message}`);
+    }
+  }
+
+  /** Files dropped on the canvas: like Import. */
+  async dropFiles(files: readonly File[]): Promise<void> {
+    try {
+      this.openDocs(await readDocs(files.map((file) => ({ file, handle: null }))));
+    } catch (e) {
+      this.showToast(`Could not open: ${(e as Error).message}`);
+    }
+  }
+
+  /** Save every tab's diagram as a JSON file in one zip, asking for its name. Importing the zip opens them all again. */
+  async exportAll(): Promise<void> {
+    try {
+      const file = await pickSaveFile('diagrams', ZIP_FILE);
+      if (!file) return;
+      const used = new Set<string>();
+      const entries = this.tabs.map((t) => {
+        const base = t.name.replace(/[\\/:*?"<>|]/g, '-');
+        let name = base;
+        for (let k = 2; used.has(name.toLowerCase()); k++) name = `${base} (${k})`;
+        used.add(name.toLowerCase());
+        const text = t === this.tab ? serialize(this.store) : t.nodes ? serializeNodes(t.nodes) : (loadDocText(t.id) ?? serializeNodes([]));
+        return { name: `${name}.json`, text };
+      });
+      await writeFile(file, zip(entries), ZIP_FILE);
+      this.showToast(`Saved ${entries.length} diagram${entries.length === 1 ? '' : 's'} to ${file.name}`);
+    } catch (e) {
+      this.showToast(`Could not save: ${(e as Error).message}`);
     }
   }
 
   /** Save as a JSON file, asking for its name; Save changes then writes back to it. */
   async exportJSON(): Promise<void> {
     try {
-      const file = await pickSaveFile(this.file?.name ?? 'diagram', JSON_FILE);
+      const file = await pickSaveFile(this.tab.name, JSON_FILE);
       if (!file) return;
       const text = serialize(this.store);
       await writeFile(file, text, JSON_FILE);
@@ -941,27 +1122,31 @@ export class Editor {
 
   /** Write changes back to the file last imported or exported (Ctrl/⌘ S); asks for a name if there isn't one. */
   async saveFile(): Promise<void> {
-    if (!this.file) return this.exportJSON();
+    const file = this.tab.file;
+    if (!file) return this.exportJSON();
     try {
       const text = serialize(this.store);
-      await writeFile(this.file, text, JSON_FILE);
-      this.linkFile(this.file, text);
-      this.showToast(`Saved ${this.file.name}`);
+      await writeFile(file, text, JSON_FILE);
+      this.linkFile(file, text);
+      this.showToast(`Saved ${file.name}`);
     } catch (e) {
       this.showToast(`Could not save: ${(e as Error).message}`);
     }
   }
 
-  private linkFile(file: DiagramFile | null, text = serialize(this.store)): void {
-    this.file = file;
-    this.fileText = text;
-    this.fileDirty = false;
+  /** The open tab now belongs to `file` (whose text is `text`) and takes its name. */
+  private linkFile(file: DiagramFile, text: string): void {
+    this.tab.file = file;
+    this.tab.fileText = text;
+    this.tab.fileDirty = false;
+    this.tab.name = file.name.replace(/\.json$/i, '');
+    this.saveIndex();
     this.notify();
   }
 
-  /** Name for exported images: the diagram file's name without `.json`. */
+  /** Name for exported images: the tab's name. */
   private get baseName(): string {
-    return this.file?.name.replace(/\.json$/i, '') || 'diagram';
+    return this.tab.name || 'diagram';
   }
 
   /** Save everything, or only the selection, as an SVG or PNG image, asking for its name. */

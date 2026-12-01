@@ -416,6 +416,8 @@ export function attachInput(ed: Editor, el: HTMLElement): () => void {
       if (m) ed.align(m);
       else if (e.code === 'KeyH') ed.distribute('x');
       else if (e.code === 'KeyV') ed.distribute('y');
+      else if (e.code === 'KeyT') ed.newTab();
+      else if (/^Digit[1-9]$/.test(e.code)) ed.switchToIndex(Number(e.code.slice(5)) - 1);
       else handled = false;
     } else {
       const step = e.shiftKey ? ed.grid : 1;
@@ -483,8 +485,8 @@ export function attachInput(ed: Editor, el: HTMLElement): () => void {
 
   async function onDrop(e: DragEvent) {
     e.preventDefault();
-    const f = e.dataTransfer?.files?.[0];
-    if (f) ed.importText(await f.text(), { name: f.name, handle: null });
+    const files = [...(e.dataTransfer?.files ?? [])];
+    if (files.length) void ed.dropFiles(files);
   }
 
   el.addEventListener('pointerdown', onDown);

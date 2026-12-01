@@ -4,6 +4,19 @@
 
   let { editor, ui }: { editor: Editor; ui: UIState } = $props();
   let menu = $state(false);
+  /** id of the tab whose name is being edited */
+  let renaming = $state<string | null>(null);
+
+  function finishRename(id: string, input: HTMLInputElement, keep: boolean) {
+    if (renaming !== id) return;
+    renaming = null;
+    if (keep) editor.renameTab(id, input.value);
+  }
+
+  const focusSelect = (el: HTMLInputElement) => {
+    el.focus();
+    el.select();
+  };
 
   function run(action: () => void) {
     menu = false;
@@ -27,7 +40,33 @@
       <path d="M11 7h6v6" />
     </svg>
   </div>
-  <span class="name">{ui.fileName ?? 'Diagram'}</span>
+  <div class="tabs" role="tablist" aria-label="Diagrams">
+    {#each ui.tabs as t (t.id)}
+      <div class="tab" class:on={t.id === ui.activeTab} role="tab" tabindex="0" aria-selected={t.id === ui.activeTab}
+        title="{t.name}{t.dirty ? ' · unsaved changes' : ''} · double-click to rename"
+        onmousedown={(e) => e.button === 1 && (e.preventDefault(), editor.closeTab(t.id))}
+        onclick={() => editor.switchTab(t.id)}
+        onkeydown={(e) => e.key === 'Enter' && e.target === e.currentTarget && editor.switchTab(t.id)}
+        ondblclick={() => (renaming = t.id)}
+      >
+        {#if renaming === t.id}
+          <input class="rename" value={t.name} use:focusSelect
+            onkeydown={(e) => {
+              e.stopPropagation();
+              if (e.key === 'Enter') finishRename(t.id, e.currentTarget, true);
+              else if (e.key === 'Escape') finishRename(t.id, e.currentTarget, false);
+            }}
+            onblur={(e) => finishRename(t.id, e.currentTarget, true)}
+          />
+        {:else}
+          <span class="name">{t.name}</span>
+        {/if}
+        {#if t.dirty}<span class="dot" aria-label="unsaved changes"></span>{/if}
+        <button class="close" aria-label="Close {t.name}" title="Close" onclick={(e) => (e.stopPropagation(), editor.closeTab(t.id))}>×</button>
+      </div>
+    {/each}
+    <button class="add" aria-label="New tab" title="New tab (Alt+T)" onclick={() => editor.newTab()}>+</button>
+  </div>
   <span class="status">{status}</span>
 </div>
 
@@ -40,7 +79,7 @@
   >
     <Icon name={ui.theme === 'dark' ? 'sun' : 'moon'} size={18} />
   </button>
-  <button class="btn" title="Open a diagram file; Save changes then writes back to it" onclick={() => editor.openFile()}>Import</button>
+  <button class="btn" title="Open diagram files (JSON, or a zip of them); each opens in its own tab" onclick={() => editor.openFiles()}>Import</button>
   {#if ui.fileDirty}
     <button class="btn save" title="Save to {ui.fileName} ({MOD}S)" onclick={() => editor.saveFile()}>Save changes</button>
   {/if}
@@ -48,7 +87,8 @@
     <button class="btn primary" aria-expanded={menu} onclick={() => (menu = !menu)}>Export</button>
     {#if menu}
       <div class="menu panel" role="menu">
-        <button role="menuitem" onclick={() => run(() => editor.exportJSON())}>JSON… <span>re-importable</span></button>
+        <button role="menuitem" onclick={() => run(() => editor.exportJSON())}>JSON… <span>this tab</span></button>
+        <button role="menuitem" onclick={() => run(() => editor.exportAll())}>Zip… <span>all tabs</span></button>
         <button role="menuitem" onclick={() => run(() => editor.exportImage('svg'))}>SVG… <span>everything</span></button>
         <button role="menuitem" onclick={() => run(() => editor.exportImage('png'))}>PNG… <span>everything, 2×</span></button>
         <button role="menuitem" onclick={() => run(() => editor.copyImage('png'))}>Copy PNG <span>everything</span></button>
@@ -86,9 +126,81 @@
     align-items: center;
     justify-content: center;
   }
-  .name {
-    font-size: 14px;
+  .tabs {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    max-width: calc(100vw - 560px);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tab {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 4px 0 10px;
+    border-radius: 7px;
+    font-size: 13px;
+    color: var(--muted);
+    cursor: default;
+    white-space: nowrap;
+  }
+  .tab:hover {
+    background: var(--hover);
+  }
+  .tab.on {
+    background: var(--hover);
+    color: inherit;
     font-weight: 600;
+  }
+  .tab .name {
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rename {
+    width: 140px;
+    font: inherit;
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    padding: 1px 4px;
+    background: var(--panel);
+    color: inherit;
+  }
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .close,
+  .add {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    border-radius: 5px;
+    line-height: 1;
+  }
+  .close {
+    width: 18px;
+    height: 18px;
+    font-size: 15px;
+    visibility: hidden;
+  }
+  .tab:hover .close,
+  .tab.on .close {
+    visibility: visible;
+  }
+  .close:hover,
+  .add:hover {
+    background: var(--line);
+    color: inherit;
+  }
+  .add {
+    width: 26px;
+    height: 26px;
+    font-size: 18px;
   }
   .status {
     font-size: 12px;

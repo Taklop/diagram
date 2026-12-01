@@ -18,8 +18,12 @@ import {
   unionBox,
 } from './geometry';
 import { INK, type Theme, themeColor } from './theme';
+import { unzip } from './zip';
 
-const KEY = 'diagram:v1';
+/** Before tabs: the one diagram. Moved into the first tab on the first visit after the update. */
+const OLD_KEY = 'diagram:v1';
+const TABS_KEY = 'diagram:tabs';
+const docKey = (id: string) => `diagram:doc:${id}`;
 const KINDS = new Set<string>(['rect', 'ellipse', 'person', 'cylinder', 'document', 'window', 'text']);
 
 export type Wrap = (text: string, font: string, maxW: number) => string[];
@@ -27,7 +31,11 @@ export type Wrap = (text: string, font: string, maxW: number) => string[];
 // ---- JSON -----------------------------------------------------------------
 
 export function serialize(store: Store): string {
-  return JSON.stringify({ app: 'diagram', version: 1, nodes: [...store.values()] });
+  return serializeNodes([...store.values()]);
+}
+
+export function serializeNodes(nodes: readonly Node[]): string {
+  return JSON.stringify({ app: 'diagram', version: 1, nodes });
 }
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -131,19 +139,48 @@ export function parseDoc(text: string): Node[] {
 
 // ---- browser storage & files --------------------------------------------
 
-export function saveLocal(json: string): boolean {
+/** The open tabs, in order, as remembered in the browser. `cam` is null for "fit everything when opened". */
+export interface TabIndex {
+  active: string;
+  tabs: { id: string; name: string; cam: { x: number; y: number; z: number } | null }[];
+}
+
+const setItem = (k: string, v: string): boolean => {
   try {
-    localStorage.setItem(KEY, json);
+    localStorage.setItem(k, v);
     return true;
   } catch {
     return false;
   }
+};
+
+export const saveTabs = (index: TabIndex): boolean => setItem(TABS_KEY, JSON.stringify(index));
+export const saveDoc = (id: string, json: string): boolean => setItem(docKey(id), json);
+export const removeDoc = (id: string): void => localStorage.removeItem(docKey(id));
+export const loadDocText = (id: string): string | null => localStorage.getItem(docKey(id));
+
+/** A tab's saved diagram; empty when there is none or it can't be read. */
+export function loadDoc(id: string): Node[] {
+  try {
+    const t = loadDocText(id);
+    return t ? parseDoc(t) : [];
+  } catch {
+    return [];
+  }
 }
 
-export function loadLocal(): Node[] | null {
+export function loadTabs(): TabIndex | null {
   try {
-    const t = localStorage.getItem(KEY);
-    return t ? parseDoc(t) : null;
+    const t = localStorage.getItem(TABS_KEY);
+    if (t) {
+      const index = JSON.parse(t) as TabIndex;
+      if (Array.isArray(index.tabs) && index.tabs.length) return index;
+    }
+    const old = localStorage.getItem(OLD_KEY);
+    if (old === null) return null;
+    const index: TabIndex = { active: 'tab-1', tabs: [{ id: 'tab-1', name: 'Untitled', cam: null }] };
+    if (saveDoc('tab-1', old) && saveTabs(index)) localStorage.removeItem(OLD_KEY);
+    return index;
   } catch {
     return null;
   }
@@ -159,15 +196,16 @@ export function download(data: Blob | string, name: string, type: string): void 
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function pickFile(accept: string): Promise<File | null> {
-  return new Promise((resolve) => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = accept;
-    input.onchange = () => resolve(input.files?.[0] ?? null);
-    input.oncancel = () => resolve(null);
-    input.click();
-  });
+function pickFiles(accept: string): Promise<File[]> {
+  const { promise, resolve } = Promise.withResolvers<File[]>();
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = accept;
+  input.multiple = true;
+  input.onchange = () => resolve([...(input.files ?? [])]);
+  input.oncancel = () => resolve([]);
+  input.click();
+  return promise;
 }
 
 // ---- diagram files ----------------------------------------------------------
@@ -185,6 +223,7 @@ export interface FileKind {
   ext: string;
 }
 export const JSON_FILE: FileKind = { description: 'Diagram', mime: 'application/json', ext: '.json' };
+export const ZIP_FILE: FileKind = { description: 'Zip of diagrams', mime: 'application/zip', ext: '.zip' };
 export const SVG_FILE: FileKind = { description: 'SVG image', mime: 'image/svg+xml', ext: '.svg' };
 export const PNG_FILE: FileKind = { description: 'PNG image', mime: 'image/png', ext: '.png' };
 
@@ -227,20 +266,44 @@ export async function pickSaveFile(suggested: string, kind: FileKind): Promise<D
   return name ? { name: withExt(name, kind), handle: null } : null;
 }
 
-/** Pick a diagram file to open; null when cancelled. */
-export async function openFile(): Promise<{ file: DiagramFile; text: string } | null> {
+/** A diagram to open: its text, and the file to save changes back to (none for one taken out of a zip). */
+export interface OpenedDoc {
+  name: string;
+  text: string;
+  file: DiagramFile | null;
+}
+
+/** The diagrams in picked or dropped files: JSON files as they are, and every JSON file inside a zip. */
+export async function readDocs(files: readonly { file: File; handle: FileSystemFileHandle | null }[]): Promise<OpenedDoc[]> {
+  const out: OpenedDoc[] = [];
+  for (const { file, handle } of files) {
+    if (!/\.zip$/i.test(file.name)) {
+      out.push({ name: file.name, text: await file.text(), file: { name: file.name, handle } });
+      continue;
+    }
+    for (const e of await unzip(await file.arrayBuffer())) {
+      if (!/\.json$/i.test(e.name) || e.name.startsWith('__MACOSX/')) continue;
+      out.push({ name: e.name.split('/').pop()!, text: e.text, file: null });
+    }
+  }
+  return out;
+}
+
+/** Pick diagram files (JSON, or zips of them) to open; empty when cancelled. */
+export async function openFiles(): Promise<OpenedDoc[]> {
   const { showOpenFilePicker } = pickers();
   if (showOpenFilePicker) {
     try {
-      const [handle] = await showOpenFilePicker({ types: typesOf(JSON_FILE) });
-      return { file: { name: handle.name, handle }, text: await (await handle.getFile()).text() };
+      const types = [{ description: 'Diagrams', accept: { [JSON_FILE.mime]: [JSON_FILE.ext], [ZIP_FILE.mime]: [ZIP_FILE.ext] } }];
+      const handles = await showOpenFilePicker({ types, multiple: true });
+      return readDocs(await Promise.all(handles.map(async (h) => ({ file: await h.getFile(), handle: h }))));
     } catch (e) {
-      if (cancelled(e)) return null;
+      if (cancelled(e)) return [];
       throw e;
     }
   }
-  const f = await pickFile('.json,application/json');
-  return f && { file: { name: f.name, handle: null }, text: await f.text() };
+  const files = await pickFiles('.json,.zip,application/json,application/zip');
+  return readDocs(files.map((file) => ({ file, handle: null })));
 }
 
 // ---- SVG ------------------------------------------------------------------

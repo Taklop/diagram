@@ -120,6 +120,11 @@ interface Entry {
   after: Node | undefined;
 }
 type Patch = Map<Id, Entry>;
+/** A document's undo and redo steps, kept while another tab is open. */
+export interface History {
+  undo: Patch[];
+  redo: Patch[];
+}
 
 const EMPTY: readonly Id[] = [];
 
@@ -182,21 +187,26 @@ export class Store {
     this.track(before, undefined);
   }
 
-  /** Replace the whole document. Clears undo history. */
-  load(nodes: Node[]): void {
+  /** Replace the whole document, with the undo history it had (none by default). */
+  load(nodes: Node[], history?: History): void {
     this.map.clear();
     this.arrowsByNode.clear();
     for (const n of nodes) {
       this.map.set(n.id, n);
       this.track(undefined, n);
     }
-    this.undoStack = [];
-    this.redoStack = [];
+    this.undoStack = history?.undo ?? [];
+    this.redoStack = history?.redo ?? [];
     this.tx = null;
     this.dirty = new Set();
     this.invalidate();
     this.resetFlag = true;
     this.emit();
+  }
+
+  /** The undo history, to hand back to `load` later. */
+  history(): History {
+    return { undo: this.undoStack, redo: this.redoStack };
   }
 
   // ---- transactions & undo -----------------------------------------------
