@@ -1,4 +1,4 @@
-import type { ArrowNode, Corner, Corners, End, Id, Point, ShapeKind, ShapeNode, Side, Store, Style, TextSize } from './model';
+import type { ArrowNode, Corner, Corners, End, Id, Point, ShapeKind, ShapeNode, Side, Store, Style, TextSize, Weight } from './model';
 import { MEDIUM_CORNERS, isBound, isShape } from './model';
 
 export interface Box {
@@ -421,4 +421,42 @@ export function arrowHead(pts: Point[], size = 10): [Point, Point, Point] {
     { x: b.x - size * Math.cos(ang - 0.45), y: b.y - size * Math.sin(ang - 0.45) },
     { x: b.x - size * Math.cos(ang + 0.45), y: b.y - size * Math.sin(ang + 0.45) },
   ];
+}
+
+/** Line width and head size for each arrow weight. */
+export const ARROW_WEIGHT: Record<Weight, { line: number; head: number }> = {
+  s: { line: 1, head: 8 },
+  m: { line: 1.5, head: 10 },
+  l: { line: 2.5, head: 14 },
+};
+
+/** The dash pattern for a dashed line `width` wide, so the gaps stay open on thick lines. */
+export const dashFor = (width: number): [number, number] => [width * 4, width * 3];
+
+/**
+ * How to draw an arrow along its route `pts`: line width, head triangles, and the line itself,
+ * pulled back into each head so a thick line's round end doesn't poke out past the tip.
+ */
+export function arrowParts(a: Pick<ArrowNode, 'heads' | 'style'>, pts: Point[]): { width: number; line: Point[]; heads: [Point, Point, Point][] } {
+  const { line: width, head } = ARROW_WEIGHT[a.style.weight ?? 'm'];
+  const at = a.heads ?? 'end';
+  const line = pts.slice();
+  const heads: [Point, Point, Point][] = [];
+  const last = pts.length - 1;
+  if (at !== 'start') {
+    heads.push(arrowHead(pts, head));
+    line[last] = pullBack(pts[last], pts[last - 1], head * 0.6);
+  }
+  if (at !== 'end') {
+    heads.push(arrowHead([pts[1], pts[0]], head));
+    line[0] = pullBack(pts[0], pts[1], head * 0.6);
+  }
+  return { width, line, heads };
+}
+
+/** `tip` moved `d` towards `from`, at most half way. */
+function pullBack(tip: Point, from: Point, d: number): Point {
+  const len = Math.hypot(from.x - tip.x, from.y - tip.y);
+  const k = len ? Math.min(d, len / 2) / len : 0;
+  return { x: tip.x + (from.x - tip.x) * k, y: tip.y + (from.y - tip.y) * k };
 }

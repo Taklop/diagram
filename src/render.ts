@@ -5,6 +5,8 @@ import {
   type Box,
   HANDLES,
   arrowHead,
+  arrowParts,
+  dashFor,
   arrowPoints,
   fontOf,
   MONO,
@@ -272,18 +274,22 @@ export class Renderer {
     const color = themeColor(a.style.stroke, theme);
     pen.stroke(color);
     pen.fill(color);
-    if (a.style.dash) ctx.setLineDash([6, 4]);
+    const { width, line, heads } = arrowParts(a, pts);
+    ctx.lineWidth = width;
+    if (a.style.dash) ctx.setLineDash(dashFor(width));
     ctx.beginPath();
-    ctx.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.moveTo(line[0].x, line[0].y);
+    for (let i = 1; i < line.length; i++) ctx.lineTo(line[i].x, line[i].y);
     ctx.stroke();
     if (a.style.dash) ctx.setLineDash([]);
-    const [t, l, r] = arrowHead(pts);
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(t.x, t.y);
-    ctx.lineTo(l.x, l.y);
-    ctx.lineTo(r.x, r.y);
-    ctx.closePath();
+    for (const [t, l, r] of heads) {
+      ctx.moveTo(t.x, t.y);
+      ctx.lineTo(l.x, l.y);
+      ctx.lineTo(r.x, r.y);
+      ctx.closePath();
+    }
     ctx.fill();
     if (withText && a.label) {
       const m = polylineMid(pts);

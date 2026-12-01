@@ -1,11 +1,12 @@
-import type { Corner, Corners, End, Id, Node, ShapeKind, Side, Store, Style, TextSize } from './model';
-import { CORNERS, TEXT_SIZES, isShape } from './model';
+import type { Corner, Corners, End, Heads, Id, Node, ShapeKind, Side, Store, Style, TextSize, Weight } from './model';
+import { CORNERS, HEADS, TEXT_SIZES, WEIGHTS, isShape } from './model';
 import {
   type Box,
   type Font,
   MONO,
   SANS,
-  arrowHead,
+  arrowParts,
+  dashFor,
   arrowPoints,
   fontOf,
   labelTop,
@@ -52,6 +53,7 @@ function style(v: unknown, d: Style): Style {
     size: textSize(s.size),
     bold: s.bold === true || undefined,
     mono: s.mono === true || undefined,
+    weight: s.weight === 'm' || !WEIGHTS.includes(s.weight as Weight) ? undefined : (s.weight as Weight),
   };
 }
 
@@ -104,6 +106,7 @@ export function parseDoc(text: string): Node[] {
         route: raw.route === 'elbow' || raw.route === 'loop' ? raw.route : 'straight',
         side: SIDES.has(raw.side) ? (raw.side as Side) : undefined,
         bends: Array.isArray(raw.bends) && raw.bends.length && raw.bends.every((p) => num(p?.x) && num(p?.y)) ? raw.bends.map((p) => ({ x: p.x, y: p.y })) : undefined,
+        heads: raw.heads === 'end' || !HEADS.includes(raw.heads as Heads) ? undefined : (raw.heads as Heads),
         label: str(raw.label, ''),
         style: style(raw.style, { fill: 'none', stroke: '#3f3f46' }),
       });
@@ -347,11 +350,11 @@ export function toSVG(store: Store, wrap: Wrap, theme: Theme = 'light', only?: R
     const n = store.get(id)!;
     if (n.type === 'arrow') {
       const pts = arrowPoints(store, n);
-      const d = 'M' + pts.map((p) => `${r1(p.x)} ${r1(p.y)}`).join('L');
-      const dash = n.style.dash ? ' stroke-dasharray="6 4"' : '';
-      out.push(`<path d="${d}" fill="none" stroke="${color(n.style.stroke)}" stroke-width="1.5" stroke-linejoin="round"${dash}/>`);
-      const [t, l, r] = arrowHead(pts);
-      out.push(`<path d="M${r1(t.x)} ${r1(t.y)}L${r1(l.x)} ${r1(l.y)}L${r1(r.x)} ${r1(r.y)}Z" fill="${color(n.style.stroke)}"/>`);
+      const { width, line, heads } = arrowParts(n, pts);
+      const d = 'M' + line.map((p) => `${r1(p.x)} ${r1(p.y)}`).join('L');
+      const dash = n.style.dash ? ` stroke-dasharray="${dashFor(width).join(' ')}"` : '';
+      out.push(`<path d="${d}" fill="none" stroke="${color(n.style.stroke)}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round"${dash}/>`);
+      for (const [t, l, r] of heads) out.push(`<path d="M${r1(t.x)} ${r1(t.y)}L${r1(l.x)} ${r1(l.y)}L${r1(r.x)} ${r1(r.y)}Z" fill="${color(n.style.stroke)}"/>`);
       if (n.label) {
         const m = polylineMid(pts);
         out.push(`<text x="${r1(m.x)}" y="${r1(m.y)}" text-anchor="middle" dominant-baseline="central" ${fontAttrs(fontOf(n))} fill="${ink.label}" stroke="${ink.paper}" stroke-width="4" paint-order="stroke">${esc(n.label)}</text>`);

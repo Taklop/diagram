@@ -10,6 +10,13 @@ export const CORNERS: readonly Corner[] = ['none', 's', 'm', 'l'];
 export type Corners = readonly [Corner, Corner, Corner, Corner];
 export const MEDIUM_CORNERS: Corners = ['m', 'm', 'm', 'm'];
 
+/** Arrow line weight, which also sizes the arrow head. */
+export type Weight = 's' | 'm' | 'l';
+export const WEIGHTS: readonly Weight[] = ['s', 'm', 'l'];
+/** Which ends of an arrow have a head. */
+export type Heads = 'end' | 'start' | 'both';
+export const HEADS: readonly Heads[] = ['end', 'start', 'both'];
+
 export interface Style {
   fill: string;
   stroke: string;
@@ -22,6 +29,8 @@ export interface Style {
   size?: TextSize;
   bold?: boolean;
   mono?: boolean;
+  /** Arrow line weight; unset means medium. */
+  weight?: Weight;
 }
 
 interface Base {
@@ -67,6 +76,8 @@ export interface ArrowNode extends Base {
   side?: Side;
   /** Corners the user dragged an elbow or loop route into; the route is automatic without them. */
   bends?: Point[];
+  /** Which ends have a head; unset means the end only. */
+  heads?: Heads;
   label: string;
   style: Style;
 }

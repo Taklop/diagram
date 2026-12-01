@@ -61,6 +61,19 @@ describe('SVG', () => {
     expect(width(one)).toBeLessThan(width(all));
   });
 
+  it('keeps arrow heads and weight through a file and draws them', () => {
+    const s = storeOf(['a', 'b']);
+    const a = arrow('x', 'a', 'b', 2);
+    s.transact(() => s.put({ ...a, heads: 'both', style: { ...a.style, weight: 'l', dash: true } }));
+    const copy = new Store();
+    copy.load(parseDoc(serialize(s)));
+    const svg = toSVG(copy, wrap)!;
+    // 2 outlines + arrow line + a head at each end
+    expect(svg.match(/<path/g)).toHaveLength(5);
+    expect(svg).toContain('stroke-width="2.5"');
+    expect(svg).toContain('stroke-dasharray="10 7.5"');
+  });
+
   it('returns null for an empty document', () => {
     expect(toSVG(new Store(), wrap)).toBeNull();
   });

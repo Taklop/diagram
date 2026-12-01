@@ -6,6 +6,7 @@ import {
   Store,
   isShape,
   TEXT_SIZES,
+  HEADS,
   MEDIUM_CORNERS,
   type Corner,
   type Corners,
@@ -21,6 +22,8 @@ import {
   type Side,
   type Style,
   type TextSize,
+  type Heads,
+  type Weight,
 } from './model';
 import { Spatial } from './spatial';
 import {
@@ -146,8 +149,8 @@ export interface UIState {
   hollow: boolean | null;
   /** Each rectangle corner's radius shared by the selected rectangles (null where they differ); null without rectangles. */
   corners: (Corner | null)[] | null;
-  /** Route shared by the selected arrows (null when they differ); absent without arrows. */
-  arrow: { route: Route | null; side: Side | null } | null;
+  /** Route, weight and heads shared by the selected arrows (null where they differ); absent without arrows. */
+  arrow: { route: Route | null; side: Side | null; weight: Weight | null; heads: Heads | null } | null;
 }
 
 export type HandleHit =
@@ -315,19 +318,25 @@ export class Editor {
     for (const id of styles ? targets : []) {
       const n = this.store.get(id);
       if (!n || n.type === 'group') continue;
-      const size = textSizeOf(n), bold = !!n.style.bold, mono = !!n.style.mono;
-      if (!text) text = { size, bold, mono };
-      else {
-        if (text.size !== size) text.size = null;
-        text.bold &&= bold;
-        text.mono &&= mono;
+      // Text tools: only while typing, or for selected items that have text.
+      if (this.editing || n.type === 'text' || n.label) {
+        const size = textSizeOf(n), bold = !!n.style.bold, mono = !!n.style.mono;
+        if (!text) text = { size, bold, mono };
+        else {
+          if (text.size !== size) text.size = null;
+          text.bold &&= bold;
+          text.mono &&= mono;
+        }
       }
       if (n.type === 'arrow') {
         const side = n.route === 'loop' ? (n.side ?? 'left') : null;
-        if (!arrow) arrow = { route: n.route, side };
+        const weight = n.style.weight ?? 'm', heads = n.heads ?? 'end';
+        if (!arrow) arrow = { route: n.route, side, weight, heads };
         else {
           if (arrow.route !== n.route) arrow.route = null;
           if (arrow.side !== side) arrow.side = null;
+          if (arrow.weight !== weight) arrow.weight = null;
+          if (arrow.heads !== heads) arrow.heads = null;
         }
       } else if (n.type !== 'text') {
         hollow = (hollow ?? true) && !!n.style.hollow;
@@ -859,13 +868,29 @@ export class Editor {
     this.store.emit();
   }
 
+  private selectedArrows(): ArrowNode[] {
+    return [...this.targets()].map((id) => this.store.get(id)).filter((n): n is ArrowNode => n?.type === 'arrow');
+  }
+
   /** Route of the selected arrows; a side makes them loop round that side. */
   setRoute(route: Route, side?: Side): void {
-    const arrows = [...this.targets()]
-      .map((id) => this.store.get(id))
-      .filter((n): n is ArrowNode => n?.type === 'arrow');
+    const arrows = this.selectedArrows();
     // picking a route again also clears any corners dragged into it
     this.restyle(() => arrows.forEach((a) => this.store.update(a.id, { route, side: route === 'loop' ? (side ?? a.side ?? 'left') : undefined, bends: undefined })));
+  }
+
+  /** Line weight of the selected arrows, which sizes their heads too. */
+  setWeight(weight: Weight): void {
+    const arrows = this.selectedArrows();
+    this.restyle(() => arrows.forEach((a) => this.store.update(a.id, { style: { ...a.style, weight: weight === 'm' ? undefined : weight } })));
+  }
+
+  /** Move the selected arrows' heads on: end → start → both ends → end. */
+  cycleHeads(): void {
+    const arrows = this.selectedArrows();
+    if (!arrows.length) return;
+    const next = HEADS[(HEADS.indexOf(arrows[0].heads ?? 'end') + 1) % HEADS.length];
+    this.restyle(() => arrows.forEach((a) => this.store.update(a.id, { heads: next === 'end' ? undefined : next })));
   }
 
   nudge(dx: number, dy: number): void {

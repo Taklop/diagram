@@ -1,6 +1,6 @@
 <script lang="ts">
   import { MOD, type Editor, type UIState } from '../editor';
-  import { CORNERS, PALETTE, TEXT_SIZES, type Corner, type Route, type Side } from '../model';
+  import { CORNERS, PALETTE, TEXT_SIZES, WEIGHTS, type Corner, type Heads, type Route, type Side, type Weight } from '../model';
   import { themeColor } from '../theme';
   import type { AlignMode } from '../snap';
   import Icon from './Icon.svelte';
@@ -28,6 +28,9 @@
     { side: 'top', glyph: '↑' },
     { side: 'bottom', glyph: '↓' },
   ];
+  const headGlyphs: Record<Heads, string> = { end: '→', start: '←', both: '↔' };
+  const headNames: Record<Heads, string> = { end: 'at the end', start: 'at the start', both: 'at both ends' };
+  const weightNames: Record<Weight, string> = { s: 'thin line, small head', m: 'medium line and head', l: 'thick line, large head' };
 
   const cornerNames = ['top left', 'top right', 'bottom right', 'bottom left'];
   const cornerLabels: Record<Corner, string> = { none: 'None', s: 'S', m: 'M', l: 'L' };
@@ -111,6 +114,11 @@
           <button class="text" class:on={ui.arrow.side === s.side} aria-pressed={ui.arrow.side === s.side} aria-label="Loop round the {s.side}" title="Loop round the {s.side}" onclick={() => editor.setRoute('loop', s.side)}>{s.glyph}</button>
         {/each}
       {/if}
+      <div class="sep"></div>
+      <button class="text heads" aria-label="Arrow heads" title="Arrow head {headNames[ui.arrow.heads ?? 'end']}: click for the next (end, start, both)" onclick={() => editor.cycleHeads()}>{headGlyphs[ui.arrow.heads ?? 'end']}</button>
+      {#each WEIGHTS as w (w)}
+        <button class="text" class:on={ui.arrow.weight === w} aria-pressed={ui.arrow.weight === w} title="Line {w.toUpperCase()}: {weightNames[w]}" onclick={() => editor.setWeight(w)}>{w.toUpperCase()}</button>
+      {/each}
     {/if}
     {#if ui.styles}
       <button aria-label="Dashed line" title="Dashed line" onclick={() => editor.toggleDash()}><Icon name="dash" size={18} /></button>
@@ -190,6 +198,9 @@
     padding: 0 8px;
     font-size: 12px;
     font-weight: 500;
+  }
+  .heads {
+    font-size: 16px;
   }
   button.on {
     background: var(--accent-soft);
