@@ -37,6 +37,7 @@ pnpm build      # production build in dist/
 | Ctrl/⌘ + drag a resize handle | Resize keeping the proportions (shapes and whole groups) |
 | Drag the bar on an elbow or U arrow's segment | Slide that segment to route round things; pick the route again to reset it |
 | Ctrl/⌘ + drag an arrow end | Place it exactly: no grid, no attaching to shapes |
+| Shift + drag an arrow end | Keep the arrow horizontal, vertical or at 45° (from the other end, or the centre of the shape it's attached to) |
 | Ctrl/⌘ 0, Ctrl/⌘ + / −, Shift+1, Shift+2 | 100% zoom, zoom in / out, fit everything, fit the selection |
 | ? | Keys and help (also the ? button at the bottom left) |
 

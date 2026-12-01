@@ -39,13 +39,39 @@ export function attachInput(ed: Editor, el: HTMLElement): () => void {
   };
   const snapPt = (p: Point, free: boolean): Point => ({ x: ed.snapValue(p.x, free), y: ed.snapValue(p.y, free) });
   /**
+   * `p` moved onto the nearest horizontal, vertical or 45° line through `from`.
+   * Along a horizontal or vertical line it still snaps to the grid.
+   */
+  const lockAngle = (from: Point, p: Point, free: boolean): Point => {
+    const dx = p.x - from.x;
+    const dy = p.y - from.y;
+    const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+    const ux = Math.round(Math.cos(a));
+    const uy = Math.round(Math.sin(a));
+    if (!uy) return { x: ed.snapValue(p.x, free), y: from.y };
+    if (!ux) return { x: from.x, y: ed.snapValue(p.y, free) };
+    const t = (dx * ux + dy * uy) / 2;
+    return { x: from.x + t * ux, y: from.y + t * uy };
+  };
+  /**
    * Where a dragged arrow end lands: on the shape under the pointer, else on the grid.
-   * Ctrl/⌘ places it exactly at the pointer, attached to nothing.
+   * Ctrl/⌘ places it exactly at the pointer, attached to nothing. Shift keeps the arrow
+   * horizontal, vertical or at 45°, measured from the other end (a shape's centre when attached).
    */
   const arrowEnd = (p: Point, e: PointerEvent, other?: End): { end: End; target: Id | null } => {
     const exact = e.ctrlKey || e.metaKey;
+    const free = e.altKey || exact;
+    let locked = false;
+    if (e.shiftKey && other) {
+      const box = isBound(other) ? nodeBox(store, other.nodeId) : null;
+      const from = isBound(other) ? box && { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 } : other;
+      if (from) {
+        p = lockAngle(from, p, free);
+        locked = true;
+      }
+    }
     const target = exact ? null : ed.hitLeaf(p, (n) => isShape(n) && !(other && isBound(other) && other.nodeId === n.id));
-    return { end: target ? { nodeId: target } : snapPt(p, e.altKey || exact), target };
+    return { end: target ? { nodeId: target } : locked ? p : snapPt(p, free), target };
   };
 
   function setHover(id: Id | null) {
