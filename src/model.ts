@@ -11,8 +11,8 @@ export type Corners = readonly [Corner, Corner, Corner, Corner];
 export const MEDIUM_CORNERS: Corners = ['m', 'm', 'm', 'm'];
 
 /** Arrow line weight, which also sizes the arrow head. */
-export type Weight = 's' | 'm' | 'l';
-export const WEIGHTS: readonly Weight[] = ['s', 'm', 'l'];
+export type Weight = 's' | 'm' | 'l' | 'xl';
+export const WEIGHTS: readonly Weight[] = ['s', 'm', 'l', 'xl'];
 /** Which ends of an arrow have a head. */
 export type Heads = 'end' | 'start' | 'both';
 export const HEADS: readonly Heads[] = ['end', 'start', 'both'];

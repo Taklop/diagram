@@ -73,7 +73,7 @@
         ['Shift+drag an end', 'Keep the arrow horizontal, vertical or at 45°'],
         ['Drag a segment’s bar', 'Reroute an elbow or U arrow'],
         ['Toolbar → ← ↔', 'Head at the end, the start, or both'],
-        ['Toolbar S / M / L', 'Line weight and head size'],
+        ['Toolbar S / M / L / XL', 'Line weight and head size'],
       ],
     },
     {

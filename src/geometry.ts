@@ -425,9 +425,10 @@ export function arrowHead(pts: Point[], size = 10): [Point, Point, Point] {
 
 /** Line width and head size for each arrow weight. */
 export const ARROW_WEIGHT: Record<Weight, { line: number; head: number }> = {
-  s: { line: 1, head: 8 },
-  m: { line: 1.5, head: 10 },
-  l: { line: 2.5, head: 14 },
+  s: { line: 1.5, head: 10 },
+  m: { line: 2.5, head: 13 },
+  l: { line: 4.5, head: 18 },
+  xl: { line: 7.5, head: 26 },
 };
 
 /** The dash pattern for a dashed line `width` wide, so the gaps stay open on thick lines. */

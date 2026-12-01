@@ -30,7 +30,7 @@
   ];
   const headGlyphs: Record<Heads, string> = { end: '→', start: '←', both: '↔' };
   const headNames: Record<Heads, string> = { end: 'at the end', start: 'at the start', both: 'at both ends' };
-  const weightNames: Record<Weight, string> = { s: 'thin line, small head', m: 'medium line and head', l: 'thick line, large head' };
+  const weightNames: Record<Weight, string> = { s: 'thin line, small head', m: 'medium line and head', l: 'thick line, large head', xl: 'heaviest line and head' };
 
   const cornerNames = ['top left', 'top right', 'bottom right', 'bottom left'];
   const cornerLabels: Record<Corner, string> = { none: 'None', s: 'S', m: 'M', l: 'L' };

@@ -70,8 +70,8 @@ describe('SVG', () => {
     const svg = toSVG(copy, wrap)!;
     // 2 outlines + arrow line + a head at each end
     expect(svg.match(/<path/g)).toHaveLength(5);
-    expect(svg).toContain('stroke-width="2.5"');
-    expect(svg).toContain('stroke-dasharray="10 7.5"');
+    expect(svg).toContain('stroke-width="4.5"');
+    expect(svg).toContain('stroke-dasharray="18 13.5"');
   });
 
   it('returns null for an empty document', () => {

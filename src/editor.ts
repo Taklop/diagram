@@ -31,6 +31,7 @@ import {
   type Handle,
   textSizeOf,
   HANDLES,
+  ARROW_WEIGHT,
   arrowPoints,
   fontOf,
   handlePoint,
@@ -565,7 +566,9 @@ export class Editor {
   /** Frontmost shape or arrow under a world point. */
   hitLeaf(p: Point, filter?: (n: Node) => boolean): Id | null {
     const tol = 6 / this.cam.z;
-    const ids = this.spatial.search({ minX: p.x - tol, minY: p.y - tol, maxX: p.x + tol, maxY: p.y + tol });
+    // reach far enough for the edge of the thickest arrow
+    const r = tol + ARROW_WEIGHT.xl.line / 2;
+    const ids = this.spatial.search({ minX: p.x - r, minY: p.y - r, maxX: p.x + r, maxY: p.y + r });
     if (!ids.length) return null;
     const { index } = this.store.drawOrder();
     ids.sort((a, b) => index.get(b)! - index.get(a)!);
@@ -573,7 +576,7 @@ export class Editor {
       const n = this.store.get(id);
       if (!n || (filter && !filter(n))) continue;
       if (n.type === 'arrow') {
-        if (hitPolyline(arrowPoints(this.store, n), p, tol)) return id;
+        if (hitPolyline(arrowPoints(this.store, n), p, tol + ARROW_WEIGHT[n.style.weight ?? 'm'].line / 2)) return id;
       } else if (isShape(n) && hitShape(n, p, tol)) return id;
     }
     return null;
